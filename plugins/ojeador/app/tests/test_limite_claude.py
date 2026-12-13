@@ -159,9 +159,11 @@ class RunDailyReintenta(unittest.TestCase):
                    f"def resolver_claude(cfg):\n    return {str(claude)!r}\n"
                    f"def token_claude():\n    return ''\n")
 
-        # Reinicio dentro de un minuto (la hora de reinicio solo tiene minutos): espera < 6,5 min.
+        # Reinicio en un par de minutos (la hora de reinicio solo tiene minutos).
         # Para no esperar de verdad, el reloj del bucle se adelanta con un `date` falso.
-        reinicio = (dt.datetime.now() + dt.timedelta(minutes=1)).strftime("%-I:%M%p").lower()
+        # +2 min y no +1: la hora solo lleva minutos, y con +1 a las hh:mm:59 el reinicio quedaba
+        # ya en el pasado al comprobarlo (falló así en el Air el 2026-12-13 a las 18:09:51).
+        reinicio = (dt.datetime.now() + dt.timedelta(minutes=2)).strftime("%-I:%M%p").lower()
         salida = json.dumps({**REAL, "result": f"You've hit your session limit · resets {reinicio}"})
         bin_falso = tmp / "bin"
         bin_falso.mkdir()
