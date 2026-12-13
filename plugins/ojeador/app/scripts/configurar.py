@@ -111,7 +111,14 @@ def main() -> int:
         cfg["liga"].setdefault("presupuesto_inicial", 20_000_000)
         cfg["liga"].setdefault("plantilla_inicial", 15)
         guardar(cfg)
-        print(json.dumps(cfg["liga"], ensure_ascii=False, indent=2))
+        # Histórico completo del tablón desde el inicio de la liga: sin él no cuadra la caja de
+        # los rivales (verify_state aborta). Lo hace el recolector la primera vez con cada liga.
+        lc = load_config()
+        harvester = Path(lc["agent"]["client_script"]).parent / "ledger_harvester.py"
+        r = subprocess.run([lc["agent"]["client_python"], str(harvester)], capture_output=True,
+                           text=True, timeout=600)
+        historico = (r.stdout.strip().splitlines() or ["(sin salida)"])[-1]
+        print(json.dumps({**cfg["liga"], "historico_tablon": historico}, ensure_ascii=False, indent=2))
     elif cmd == "nombre":
         cfg.setdefault("usuario", {})["nombre"] = " ".join(args).strip()
         guardar(cfg)

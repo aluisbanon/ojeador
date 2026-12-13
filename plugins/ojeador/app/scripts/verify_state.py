@@ -78,7 +78,8 @@ def refrescar_ledger(cfg) -> None:
     """Sin esto, cualquier movimiento reciente falta y las cifras salen viejas."""
     script = skill_dir(cfg) / "scripts" / "ledger_harvester.py"
     python = cfg["agent"]["client_python"]
-    subprocess.run([python, str(script)], capture_output=True, text=True, timeout=120)
+    # Hasta 10 min: la primera vez recorre el tablón entero (ledger_harvester, «primera vez»).
+    subprocess.run([python, str(script)], capture_output=True, text=True, timeout=600)
 
 
 def cargar_cache_precios() -> dict:

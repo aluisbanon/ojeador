@@ -15,6 +15,9 @@ Primera versión pública.
   la ruta de instalación dentro de código; las reglas de Codex, solo con rutas completas.
 - Comandos `/ojeador:configurar`, `hoy`, `mercado`, `alineacion`, `telegram` y `automatico`.
 - Bot de Telegram opcional y tareas automáticas con `launchd`.
+- La primera vez con cada liga recorre el tablón entero desde el inicio, para que la caja de los
+  rivales cuadre desde el primer día (comprobado con una liga real: idéntica al histórico
+  recogido durante meses).
 - Modo prudente por defecto: aviso legal obligatorio antes de cualquier orden, `dry_run`
   activo, tablón y chat desactivados, ritmo limitado y User-Agent propio.
 - Seguridad (auditoría antes de publicar): el modelo solo puede escribir `state/plan-latest.json`;

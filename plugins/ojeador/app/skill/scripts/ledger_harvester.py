@@ -209,15 +209,31 @@ def main() -> int:
 
     try:
         client = BiwengerClient()
+        if full or client.league_id is None:
+            client.get_account()  # asegura login y league_id resuelto
         ledger = load_ledger()
+        # Instalación nueva o cambio de liga (2026-12-13): `/home` solo trae los ~8 últimos
+        # movimientos, así que sin recorrer el tablón entero la caja de los rivales no cuadra
+        # y verify_state aborta. Se hace solo la primera vez (o al cambiar de liga).
+        hecho = ledger.get("backfill") or {}
+        if hecho.get("league_id") not in (None, client.league_id):
+            viejo = LEDGER_PATH.with_name(f"ledger-liga-{hecho['league_id']}.json")
+            LEDGER_PATH.replace(viejo)
+            log(f"cambio de liga: el histórico anterior queda en {viejo.name}")
+            ledger, hecho = {"entries": {}, "bonuses": {}}, {}
+        if not hecho:
+            if not full:
+                client.get_account()
+            full = True
+            log("primera vez con esta liga: recorro el tablón entero desde el inicio")
         before = len(ledger.get("entries", {})) + len(ledger.get("bonuses", {}))
 
         if full:
-            client.get_account()  # asegura login y league_id resuelto antes de paginar
             pages, added = backfill_full(client, ledger)
             after = len(ledger.get("entries", {})) + len(ledger.get("bonuses", {}))
-            if added:
-                save_ledger(ledger)
+            import time as _time
+            ledger["backfill"] = {"ts": int(_time.time()), "league_id": client.league_id, "paginas": pages}
+            save_ledger(ledger)
             log(f"backfill completo: {pages} paginas, {added} nuevas fusionadas "
                 f"(ledger {before} -> {after})")
             return 0
