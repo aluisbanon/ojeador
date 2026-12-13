@@ -33,6 +33,13 @@ esac
 command -v python3 >/dev/null || { echo "Necesitas python3 (viene con las herramientas de Xcode)."; exit 1; }
 command -v codex >/dev/null || echo "Aviso: no encuentro el comando codex. Instálalo antes de usarlo (npm install -g @openai/codex) o usa la app de Codex."
 
+# Ruta completa y real: las reglas no pueden llevar rutas relativas (otra carpeta podría tener su
+# propio ./ojeador/scripts/bw y Codex lo ejecutaría fuera del sandbox). Auditoría 2026-12-13.
+mkdir -p "$DEST"
+DEST="$(cd "$DEST" && pwd -P)"
+case "$DEST" in /*) ;; *) echo "No pude resolver la carpeta de instalación: $DEST"; exit 1 ;; esac
+export OJEADOR_HOME="$DEST"
+
 # 1. El programa
 bash "$PLUGIN/app/instalar.sh"
 

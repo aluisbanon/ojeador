@@ -9,6 +9,10 @@ Primera versión pública.
   comandos se piden con palabras) con reglas que solo dejan pasar las consultas, y
   `configurar.py motor codex` hace que el modo automático y el chat de Telegram usen ChatGPT,
   sin internet, sin escritura y leyendo solo `~/.ojeador` dentro de tu carpeta personal.
+- Seguridad (auditoría de la parte de ChatGPT): el cliente no envía rutas con `..` ni
+  identificadores raros (una consulta podía acabar en otro endpoint con tu sesión); el plan no
+  puede traer campos internos del ejecutor; Claude tampoco puede leer `~/.codex`; `bw` no mete
+  la ruta de instalación dentro de código; las reglas de Codex, solo con rutas completas.
 - Comandos `/ojeador:configurar`, `hoy`, `mercado`, `alineacion`, `telegram` y `automatico`.
 - Bot de Telegram opcional y tareas automáticas con `launchd`.
 - Modo prudente por defecto: aviso legal obligatorio antes de cualquier orden, `dry_run`

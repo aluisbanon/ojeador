@@ -102,7 +102,10 @@ def validate(actions: list, g: dict, balance: int | None, on_sale: int = 0,
         if not isinstance(raw, dict):
             reject(raw, "no es un objeto")
             continue
-        a = dict(raw)
+        # Auditoría 2026-12-13: los campos internos (`_sin_capitan`, `_needs_confirm`…) los pone
+        # solo este validador. Si vinieran del modelo (un plan con `_sin_capitan: true` no
+        # contaría los créditos de la alineación), se quitan.
+        a = {k: v for k, v in raw.items() if not str(k).startswith("_")}
         kind = a.get("type")
 
         if kind not in g["allowed_actions"]:

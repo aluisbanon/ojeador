@@ -6,8 +6,10 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Vía load_config para que valga en los dos Macs (recalcula rutas que no existen aquí).
-PY="$(/usr/bin/python3 -c 'import sys;sys.path.insert(0,"'"$ROOT"'/scripts");from common import load_config;print(load_config()["agent"]["client_python"])')"
-SCRIPT="$(/usr/bin/python3 -c 'import sys;sys.path.insert(0,"'"$ROOT"'/scripts");from common import load_config;print(load_config()["agent"]["client_script"])')"
+# La ruta va como argumento y no dentro del código: una carpeta con comillas en el nombre no
+# puede meter código (auditoría 2026-12-13).
+PY="$(/usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]+"/scripts");from common import load_config;print(load_config()["agent"]["client_python"])' "$ROOT")"
+SCRIPT="$(/usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]+"/scripts");from common import load_config;print(load_config()["agent"]["client_script"])' "$ROOT")"
 [ -x "$PY" ] || PY="/usr/bin/python3"
 
 case "${1:-}" in

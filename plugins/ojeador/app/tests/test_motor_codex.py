@@ -20,7 +20,14 @@ import telegram_bridge as T  # noqa: E402
 
 CODEX_FALSO = r"""#!/bin/bash
 echo "$*" >> "$LLAMADAS"
-if [ "$1" = "sandbox" ]; then echo "${SANDBOX_SALIDA:-}"; exit 0; fi
+if [ "$1" = "sandbox" ]; then
+  if [ -n "${SIN_SANDBOX:-}" ]; then while [ "$1" != "--" ]; do shift; done; shift; exec "$@"; fi
+  echo VIVO; echo "${SANDBOX_SALIDA:-}"; exit 0
+fi
+if [ "$1" = "features" ]; then
+  printf 'apps                    stable             true\nplugins   stable   true\n'
+  printf 'goals   removed   true\nshell_tool   stable   true\n'; exit 0
+fi
 out=""; prev=""
 for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
 echo '{"type":"thread.started","thread_id":"hilo-123"}'
@@ -36,6 +43,7 @@ PLAN = {"day": "2026-12-13", "summary": "Pujar por el jugador en venta.", "notes
 
 class Base(unittest.TestCase):
     def setUp(self):
+        motor._FUNCIONES.clear()
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         (self.tmp / "state").mkdir()
@@ -65,8 +73,8 @@ class Base(unittest.TestCase):
 class Aislamiento(Base):
     def test_perfil_solo_deja_leer_la_carpeta_del_ojeador_en_tu_usuario(self):
         args = motor.perfil_permisos()
-        self.assertEqual(args[0], "-c")
-        self.assertEqual(args[3], 'default_permissions="ojeador"')
+        self.assertEqual(args[0::2], ["-c", "-c", "-c"])
+        self.assertIn('default_permissions="ojeador"', args)
         reglas = json.loads(args[1].split("=", 1)[1].replace("=", ":"))
         self.assertEqual(reglas[":root"], "read")
         self.assertEqual(reglas[str(Path.home())], "none")
@@ -84,8 +92,42 @@ class Aislamiento(Base):
                 self.assertNotIn(prohibido, cmd)
         self.assertIn("exec resume", " ".join(motor._comando(self.cfg, "p", Path("e"), Path("o"), "hilo-1", False)))
 
+    def test_sin_conectores_ni_navegador_ni_busqueda_web(self):
+        cmd = motor._comando(self.cfg, "hola", Path("e.json"), Path("o.json"), None, True)
+        texto = " ".join(cmd)
+        self.assertIn('web_search="disabled"', texto)
+        self.assertIn("--disable apps", texto)
+        self.assertIn("--disable plugins", texto)
+        self.assertNotIn("--disable goals", texto)        # retirada en esta versión: no se pasa
+        self.assertNotIn("--disable computer_use", texto)  # no existe en esta versión: tampoco
+        self.assertNotIn("--disable shell_tool", texto)    # hace falta para leer los datos
+
+    def test_sin_sandbox_de_verdad_la_comprobacion_lo_pilla_todo(self):
+        """El `codex` falso ejecuta la prueba real SIN sandbox: tiene que salir todo."""
+        (self.tmp / "prompts").mkdir()
+        (self.tmp / "prompts" / "daily.md").write_text("x")
+        antes = set(Path.home().glob(".ojeador-senuelo-*"))
+        with mock.patch.dict(os.environ, {"SIN_SANDBOX": "1"}):
+            motivo = motor.comprobar_aislamiento(self.cfg)
+        for fallo in ("HOME_LEGIBLE", "ESCRIBE", "LEE_TU_CARPETA", "LEE_CLAVES", "RED"):
+            self.assertIn(fallo, motivo)
+        self.assertEqual(set(Path.home().glob(".ojeador-senuelo-*")), antes)   # señuelos borrados
+        self.assertFalse((self.tmp / motor.SENUELO).exists())
+
+    def test_si_la_prueba_no_llega_a_ejecutarse_no_vale(self):
+        falso = self.tmp / "codex-mudo"
+        falso.write_text("#!/bin/bash\nexit 0\n")
+        falso.chmod(0o755)
+        motivo = motor.comprobar_aislamiento({"agent": {"codex_bin": str(falso)}})
+        self.assertIn("no llegó a ejecutarse", motivo)
+
+    def test_perfil_con_red_apagada_y_el_senuelo_prohibido(self):
+        args = " ".join(motor.perfil_permisos())
+        self.assertIn("permissions.ojeador.network.enabled=false", args)
+        self.assertIn(str(self.tmp / motor.SENUELO), args)
+
     def test_si_codex_no_aisla_no_se_llama_al_modelo(self):
-        for salida in ("HOME_LEGIBLE", "ESCRIBE", "RED"):
+        for salida in ("HOME_LEGIBLE", "ESCRIBE"):   # señuelos y red: test_sin_sandbox_de_verdad…
             with self.subTest(salida=salida), mock.patch.dict(os.environ, {"SANDBOX_SALIDA": salida}):
                 r, motivo, _ = motor.llamar_codex(self.cfg, "decide", "plan")
                 self.assertIsNone(r)
@@ -100,6 +142,19 @@ class Respuesta(Base):
         self.assertEqual(hilo, "hilo-123")
         plan = motor.plan_desde_respuesta(r)
         self.assertEqual(plan["actions"], [{"type": "bid", "player": 777, "amount": 901234, "reason": "barato"}])
+
+    def test_solo_las_claves_del_esquema(self):
+        a = motor.limpiar_accion({"type": "lineup", "formation": "4-3-3", "players": [1],
+                                  "_sin_capitan": True, "_needs_confirm": False, "otra": 1, "captain": None})
+        self.assertEqual(a, {"type": "lineup", "formation": "4-3-3", "players": [1]})
+
+    def test_un_error_no_deja_tus_credenciales_en_el_registro(self):
+        with mock.patch.dict(os.environ, {"CODEX_RC": "1", "CODEX_ERR": "fallo con contraseña-secreta-99"}), \
+             mock.patch.object(motor, "log") as log:
+            motor.llamar_codex(self.cfg, "decide", "plan")
+        registrado = " ".join(str(c) for c in log.call_args_list)
+        self.assertNotIn("contraseña-secreta-99", registrado)
+        self.assertIn("[oculto]", registrado)
 
     def test_respuesta_con_una_credencial_se_descarta_entera(self):
         malo = json.loads(json.dumps(PLAN))
@@ -291,6 +346,16 @@ class Instalador(unittest.TestCase):
         self.assertNotIn("~/.ojeador", texto.split("## En Codex (ChatGPT)")[0])
         self.assertIn(str(tmp / "ojeador") + "/scripts/verify_state.py", texto)
         self.assertNotIn("~/.ojeador", configurar)
+
+        # Carpeta relativa: las reglas salen igualmente con la ruta completa y real.
+        env_rel = {**env, "OJEADOR_HOME": "relativa/ojeador", "CODEX_HOME": str(tmp / "codex2")}
+        r = subprocess.run(["/bin/bash", str(copia / "instalar.sh"), "codex"], env=env_rel, cwd=tmp,
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        reglas_rel = (tmp / "codex2" / "rules" / "ojeador.rules").read_text()
+        real = str((tmp / "relativa" / "ojeador").resolve())
+        self.assertIn(f'"{real}/scripts/bw"', reglas_rel)
+        self.assertNotIn('"relativa/', reglas_rel)
 
         r = subprocess.run(["/bin/bash", str(copia / "instalar.sh"), "quitar"], env=env,
                            capture_output=True, text=True, timeout=60)

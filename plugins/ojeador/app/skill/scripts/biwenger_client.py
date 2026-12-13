@@ -159,6 +159,19 @@ class BiwengerAuthError(RuntimeError):
     pass
 
 
+_SEGMENTO = __import__("re").compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}")
+
+
+def _seg(valor) -> str:
+    """Un trozo de ruta de la URL (id, slug, tipo de informe): solo letras, números, - y _.
+    Auditoría 2026-12-13 (Codex): `owner-history ../../messages/auth-token` llevaba la petición,
+    con tu sesión, a otro endpoint. Con esto, ni `..`, ni `/`, ni `?` ni `#`."""
+    texto = str(valor)
+    if not _SEGMENTO.fullmatch(texto):
+        raise ValueError(f"identificador no válido: {texto[:40]!r}")
+    return texto
+
+
 class BiwengerClient:
     def __init__(self, league_id: Optional[int] = None):
         self.email = _secreto("ojeador-biwenger-email") or os.environ.get("BIWENGER_EMAIL")
@@ -264,6 +277,9 @@ class BiwengerClient:
         **kwargs,
     ) -> Any:
         global _ultima_peticion
+        from urllib.parse import unquote, urlsplit
+        if any(t in (".", "..") for t in unquote(urlsplit(url).path).split("/")):
+            raise ValueError("ruta de la URL con «.» o «..»: no se envía")
         if method.upper() != "GET" and not url.endswith("/auth/login"):
             exigir_aviso_legal()
         espera = MIN_SECONDS_BETWEEN_REQUESTS - (time.monotonic() - _ultima_peticion)
@@ -319,7 +335,7 @@ class BiwengerClient:
         en vez de estimar con la formula simple cuando se necesite el bono exacto
         de una jornada ya resuelta.
         """
-        return self._request("GET", f"{BASE_URL}/rounds/league/{round_id}")
+        return self._request("GET", f"{BASE_URL}/rounds/league/{_seg(round_id)}")
 
     def get_board_page(self, offset: int = 0, limit: int = 8) -> Any:
         """Una página del tablón COMPLETO de la liga (no la ventana de ~8 de `/home`).
@@ -355,7 +371,7 @@ class BiwengerClient:
         """Borra un mensaje propio del tablón. `post_id` es `"{date}-{authorId}"`
         (así lo construye la web: no hay campo `id` en los items del tablón)."""
         return self._request(
-            "DELETE", f"{BASE_URL}/league/{self.league_id}/board/{post_id}",
+            "DELETE", f"{BASE_URL}/league/{self.league_id}/board/{_seg(post_id)}",
         )
 
     def find_my_board_posts(self, my_user_id: int, limit: int = 20) -> list[dict]:
@@ -549,7 +565,7 @@ class BiwengerClient:
         es el id 4937, "J6 aplazada" el 5125, fuera de la secuencia 4899+N) --
         usar siempre el `id`/`status`/`part` de esta lista, nunca derivarlo.
         """
-        return self._request("GET", f"{BASE_URL}/competitions/{competition}/season")
+        return self._request("GET", f"{BASE_URL}/competitions/{_seg(competition)}/season")
 
     def get_my_team(self) -> Any:
         fields = "*,lineup(type,playersID,captain),players(*,fitness,team,owner),market(*,-userID),offers,-trophies"
@@ -603,11 +619,11 @@ class BiwengerClient:
 
     def respond_offer(self, offer_id: int, accept: bool) -> Any:
         status = "accepted" if accept else "rejected"
-        return self._request("PUT", f"{BASE_URL}/offers/{offer_id}", json={"status": status})
+        return self._request("PUT", f"{BASE_URL}/offers/{_seg(offer_id)}", json={"status": status})
 
     def delete_offer(self, offer_id: int) -> Any:
         """Retira una puja propia todavia pendiente (status 'waiting')."""
-        return self._request("DELETE", f"{BASE_URL}/offers/{offer_id}")
+        return self._request("DELETE", f"{BASE_URL}/offers/{_seg(offer_id)}")
 
 
     def resolve_seller(self, player_id: int) -> int | None:
@@ -655,7 +671,7 @@ class BiwengerClient:
         )
         return self._request(
             "GET",
-            f"{CDN_URL}/players/{COMPETITION}/{id_or_slug}",
+            f"{CDN_URL}/players/{COMPETITION}/{_seg(id_or_slug)}",
             authed=False,
             headers=CDN_HEADERS,
             params={"fields": fields, "score": "1", "lang": "es"},
@@ -686,7 +702,7 @@ class BiwengerClient:
 
     def get_owner_history(self, slug: str) -> Any:
         """Historial de traspasos de un jugador dentro de la liga (amount, playerPrice, from, to)."""
-        return self._request("GET", f"{BASE_URL}/owners/history/{slug}")
+        return self._request("GET", f"{BASE_URL}/owners/history/{_seg(slug)}")
 
     def get_league_report(self, report_type: str, mode: str = "total", param: str | None = None) -> Any:
         """Estadisticas de liga: rounds, roundPoints, month (param=YYYY-MM), standings, points,
@@ -695,7 +711,7 @@ class BiwengerClient:
         if param:
             params["param"] = param
         return self._request(
-            "GET", f"{BASE_URL}/league/{self.league_id}/report/{report_type}", params=params
+            "GET", f"{BASE_URL}/league/{self.league_id}/report/{_seg(report_type)}", params=params
         )
 
     def get_my_finances(self) -> Any:
@@ -711,14 +727,14 @@ class BiwengerClient:
     def get_lined_up_by(self, player_id: int, round_id: int, user_ids: list[int]) -> Any:
         """Que managers de `user_ids` alinearon a `player_id` en la jornada `round_id`."""
         return self._request(
-            "GET", f"{BASE_URL}/account/searchForLinedUpPlayer/{player_id}",
+            "GET", f"{BASE_URL}/account/searchForLinedUpPlayer/{_seg(player_id)}",
             params={"round": round_id, "users": ",".join(map(str, user_ids))},
         )
 
     def get_round_stats(self, round_id: int | str) -> Any:
         """Once ideal y puntos medios concedidos por cada equipo real por posicion (`points[]`)."""
         return self._request(
-            "GET", f"{CDN_URL}/rounds/{COMPETITION}/{round_id}/stats",
+            "GET", f"{CDN_URL}/rounds/{COMPETITION}/{_seg(round_id)}/stats",
             authed=False, headers=CDN_HEADERS, params={"score": "1", "lang": "es"},
         )
 
@@ -731,7 +747,7 @@ class BiwengerClient:
     def get_real_team(self, slug: str) -> Any:
         """Equipo real: partidos, plantilla y evolucion de valor (`teamValues`)."""
         return self._request(
-            "GET", f"{CDN_URL}/teams/{COMPETITION}/{slug}", authed=False, headers=CDN_HEADERS
+            "GET", f"{CDN_URL}/teams/{COMPETITION}/{_seg(slug)}", authed=False, headers=CDN_HEADERS
         )
 
     def get_past_seasons(self) -> list:
@@ -746,7 +762,7 @@ class BiwengerClient:
         """Temporada completa: `rounds` (resultados), `teams` (puntos por equipo casa/fuera),
         `lineups.ideal`, `topScorers`, `topGoalkeepers`. En temporadas pasadas `players` es null."""
         return self._request(
-            "GET", f"{CDN_URL}/competitions/{COMPETITION}/season/{season_id}", authed=False,
+            "GET", f"{CDN_URL}/competitions/{COMPETITION}/season/{_seg(season_id)}", authed=False,
             headers=CDN_HEADERS, params={"score": "1", "lang": "es"},
         )
 

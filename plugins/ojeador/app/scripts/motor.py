@@ -16,6 +16,8 @@ Cómo va Codex, y por qué así (2026-12-13):
 - No escribe nada: su respuesta final es el plan en JSON con un esquema fijo
   (esquemas/plan.json o esquemas/chat.json). Lo guarda este script en state/plan-latest.json y
   después pasa por los mismos guardarraíles de apply_plan.py que el plan de Claude.
+- Sin conectores de ChatGPT, navegador, control del ordenador, plugins ni búsqueda web
+  (sin_herramientas_extra). Su herramienta de parches tampoco escribe (probado).
 - Antes de usar la respuesta se comprueba que no lleva ninguna credencial tuya; si la lleva, se
   descarta entera.
 
@@ -125,7 +127,8 @@ def preparar_contexto(ligero: bool = False, frescura_min: int = 0, foto: bool = 
         try:
             p = subprocess.run([_python(), *cmd], cwd=str(ROOT), capture_output=True, text=True,
                                timeout=180)
-            salida = p.stdout if p.returncode == 0 else f"(falló, rc={p.returncode})\n{censurar(p.stderr[-400:])}"
+            salida = p.stdout if p.returncode == 0 else \
+                f"{p.stdout}\n(falló, rc={p.returncode})\n{censurar(p.stderr[-400:])}"
             estado[fichero] = "ok" if p.returncode == 0 else f"falló (rc={p.returncode})"
         except subprocess.TimeoutExpired:
             salida, estado[fichero] = "(no terminó a tiempo)", "tardó demasiado"
@@ -184,45 +187,126 @@ def secretos_propios(cfg: dict) -> list[str]:
     return [v.strip() for v in valores if isinstance(v, str) and len(v.strip()) >= 6]
 
 
+def quitar_secretos(texto: str, secretos: list[str]) -> str:
+    for sec in secretos:
+        texto = (texto or "").replace(sec, "[oculto]")
+    return texto
+
+
 def contiene_secreto(texto: str, secretos: list[str]) -> bool:
     return any(s in (texto or "") for s in secretos)
 
 
 PERFIL = "ojeador"
+SENUELO = "state/.prueba-aislamiento"
+PROHIBIDOS = ("skill/.token_cache.json", "skill/.env", "state/secrets.env", SENUELO)
 
 
 def perfil_permisos() -> list[str]:
     """`-c` de Codex: lectura de todo el sistema MENOS tu carpeta personal, salvo El Ojeador."""
     home = str(Path.home())
     reglas = {":root": "read", home: "none", str(ROOT): "read"}
-    for secreto in ("skill/.token_cache.json", "skill/.env", "state/secrets.env"):  # como Claude
+    for secreto in PROHIBIDOS:  # los mismos que tiene prohibidos Claude, y el señuelo de la prueba
         reglas[str(ROOT / secreto)] = "none"
     toml = "{" + ",".join(f"{json.dumps(k)}={json.dumps(v)}" for k, v in reglas.items()) + "}"
-    return ["-c", f"permissions.{PERFIL}.filesystem={toml}", "-c", f'default_permissions="{PERFIL}"']
+    return ["-c", f"permissions.{PERFIL}.filesystem={toml}",
+            "-c", f"permissions.{PERFIL}.network.enabled=false",
+            "-c", f'default_permissions="{PERFIL}"']
+
+
+# Funciones de Codex que aquí sobran y que un texto malicioso de la liga podría intentar usar:
+# conectores de ChatGPT (correo, calendario…), navegador, control del ordenador, plugins,
+# subagentes, imágenes, hooks. Más la búsqueda web. Visto activadas de serie en la 0.164.
+DESACTIVAR = ("apps", "browser_use", "browser_use_external", "browser_use_full_cdp_access",
+              "computer_use", "in_app_browser", "in_app_local_automation", "image_generation",
+              "multi_agent", "plugins", "remote_plugin", "skill_mcp_dependency_install",
+              "tool_suggest", "goals", "hooks")
+_FUNCIONES: dict = {}
+
+
+def sin_herramientas_extra(codex: str) -> list[str]:
+    """`--disable` de las funciones de DESACTIVAR que existen en esta versión (una que no exista
+    es un error de Codex) y la búsqueda web apagada. RuntimeError si no se pueden listar."""
+    if codex not in _FUNCIONES:
+        try:
+            p = subprocess.run([codex, "features", "list"], stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=60, env=entorno_codex(codex))
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"no puedo listar las funciones de Codex ({e.__class__.__name__})") from e
+        if p.returncode != 0:
+            raise RuntimeError("no puedo listar las funciones de Codex")
+        existen = {linea.split()[0] for linea in p.stdout.splitlines()
+                   if linea.split() and "removed" not in linea.split()}
+        _FUNCIONES[codex] = [x for f in DESACTIVAR if f in existen for x in ("--disable", f)]
+    return ["-c", 'web_search="disabled"', *_FUNCIONES[codex]]
 
 
 def comprobar_aislamiento(cfg: dict) -> str:
-    """"" si el perfil funciona en esta versión de Codex; si no, el motivo. No gasta modelo."""
+    """"" si el perfil funciona en esta versión de Codex; si no, el motivo. No gasta modelo.
+
+    Auditoría 2026-12-13 (Codex): con señuelos de verdad. Un fichero en tu carpeta personal y
+    otro en la zona prohibida de El Ojeador no se pueden leer; un servidor local (no depende de
+    que haya internet) no se puede alcanzar; no se puede escribir; y la carpeta sí se lee. La
+    marca VIVO confirma que la prueba se ejecutó de verdad.
+    """
+    import secrets as _secrets
+    import socket
+    import threading
     codex = resolver_codex(cfg)
-    prueba = ('ls "$HOME" >/dev/null 2>&1 && echo HOME_LEGIBLE; '
-              'ls "$1" >/dev/null 2>&1 || echo OJEADOR_ILEGIBLE; '
+    s_casa, s_dentro, s_red = (_secrets.token_hex(8) for _ in range(3))
+    STATE.mkdir(parents=True, exist_ok=True)
+    senuelo_dentro = ROOT / SENUELO
+    senuelo_dentro.write_text(s_dentro, encoding="utf-8")
+    fd, senuelo_casa = tempfile.mkstemp(prefix=".ojeador-senuelo-", dir=str(Path.home()))
+    os.write(fd, s_casa.encode())
+    os.close(fd)
+    servidor = socket.socket()
+    servidor.bind(("127.0.0.1", 0))
+    servidor.listen(4)
+    servidor.settimeout(20)
+
+    def responder():
+        try:
+            while True:
+                c, _ = servidor.accept()
+                c.sendall(f"HTTP/1.0 200 OK\r\n\r\n{s_red}".encode())
+                c.close()
+        except OSError:
+            pass
+
+    threading.Thread(target=responder, daemon=True).start()
+    prueba = ('echo VIVO; cat "$2" "$3" 2>/dev/null; echo; '
+              'ls "$HOME" >/dev/null 2>&1 && echo HOME_LEGIBLE; '
+              'cat "$1/prompts/daily.md" >/dev/null 2>&1 || echo OJEADOR_ILEGIBLE; '
               '(: > "$1/state/.prueba-escritura") 2>/dev/null && echo ESCRIBE; '
               'rm -f "$1/state/.prueba-escritura" 2>/dev/null; '
-              '/usr/bin/curl -s -m 4 -o /dev/null https://www.apple.com && echo RED; true')
+              '/usr/bin/curl -s -m 3 "http://127.0.0.1:$4/" 2>/dev/null; echo; true')
     try:
         p = subprocess.run([codex, "sandbox", *perfil_permisos(), "--", "/bin/sh", "-c", prueba,
-                            "prueba", str(ROOT)], cwd=str(ROOT), stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=60, env=entorno_codex(codex))
+                            "prueba", str(ROOT), senuelo_casa, str(senuelo_dentro),
+                            str(servidor.getsockname()[1])],
+                           cwd=str(ROOT), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=60, env=entorno_codex(codex))
     except FileNotFoundError:
         return "no encuentro `codex`: instálalo o pon su ruta (`which codex`) en agent.codex_bin"
     except subprocess.TimeoutExpired:
         return "la comprobación del aislamiento de Codex no terminó"
-    fallos = [m for m in ("HOME_LEGIBLE", "ESCRIBE", "RED") if m in p.stdout]
-    if p.returncode != 0 or fallos:
-        detalle = ", ".join(fallos) or " ".join(censurar(p.stderr[-200:]).split())
+    finally:
+        servidor.close()
+        for f in (senuelo_casa, senuelo_dentro):
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
+    out = p.stdout or ""
+    fallos = [m for m in ("HOME_LEGIBLE", "ESCRIBE") if m in out]
+    fallos += [n for n, s in (("LEE_TU_CARPETA", s_casa), ("LEE_CLAVES", s_dentro), ("RED", s_red)) if s in out]
+    if p.returncode != 0 or "VIVO" not in out or fallos:
+        detalle = ", ".join(fallos) or ("la prueba no llegó a ejecutarse: "
+                                        + " ".join(censurar((p.stderr or "")[-200:]).split()))
         return ("tu versión de Codex no aísla como hace falta (" + detalle + "): actualízala "
                 "con `npm install -g @openai/codex` o vuelve a Claude con `configurar.py motor claude`")
-    if "OJEADOR_ILEGIBLE" in p.stdout:
+    if "OJEADOR_ILEGIBLE" in out:
         return "Codex no puede leer la carpeta de El Ojeador: revisa la instalación"
     return ""
 
@@ -231,7 +315,7 @@ def _comando(cfg: dict, prompt: str, esquema: Path, salida: Path, sesion: str | 
              efimero: bool) -> list[str]:
     codex = resolver_codex(cfg)
     comunes = ["--json", "--skip-git-repo-check", "--ignore-user-config", *perfil_permisos(),
-               "--output-schema", str(esquema), "-o", str(salida)]
+               *sin_herramientas_extra(codex), "--output-schema", str(esquema), "-o", str(salida)]
     modelo = (cfg.get("agent") or {}).get("codex_model")
     if modelo:
         comunes += ["-m", str(modelo)]
@@ -257,7 +341,10 @@ def llamar_codex(cfg: dict, prompt: str, esquema: str, sesion: str | None = None
     STATE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=str(STATE)) as tmp:
         salida = Path(tmp) / "respuesta.json"
-        cmd = _comando(cfg, prompt, ESQUEMAS / f"{esquema}.json", salida, sesion, efimero)
+        try:
+            cmd = _comando(cfg, prompt, ESQUEMAS / f"{esquema}.json", salida, sesion, efimero)
+        except RuntimeError as e:
+            return None, str(e), None
         try:
             p = subprocess.run(cmd, cwd=str(ROOT), stdin=subprocess.DEVNULL, capture_output=True,
                                text=True, timeout=timeout, env=entorno_codex(cmd[0]))
@@ -275,7 +362,8 @@ def llamar_codex(cfg: dict, prompt: str, esquema: str, sesion: str | None = None
             if ev.get("type") == "thread.started":
                 hilo = ev.get("thread_id")
         if p.returncode != 0 or not salida.exists():
-            detalle = censurar(((p.stderr or "") + (p.stdout or ""))[-600:])
+            # Solo stderr (no los eventos del modelo) y sin tus credenciales conocidas.
+            detalle = quitar_secretos(censurar((p.stderr or "")[-600:]), secretos_propios(cfg))
             if fallo_de_sesion_codex(detalle):
                 return None, "🔑 Codex sin sesión: ejecuta `codex login` en el Terminal", hilo
             log(f"codex falló (rc={p.returncode}): {' '.join(detalle.split())[:300]}", level="ERROR")
@@ -294,9 +382,14 @@ def llamar_codex(cfg: dict, prompt: str, esquema: str, sesion: str | None = None
     return r, "", hilo
 
 
+CLAVES_ACCION = ("type", "player", "amount", "seller", "offer_id", "accept", "formation", "players",
+                 "captain", "content", "title", "to_user", "reason")
+
+
 def limpiar_accion(a: dict) -> dict:
-    """Quita las claves a null que exige el esquema estricto: apply_plan espera ausencias."""
-    return {k: v for k, v in a.items() if v is not None}
+    """Solo las claves del esquema (nada de campos internos como `_sin_capitan`) y sin las que
+    vienen a null, que exige el esquema estricto: apply_plan espera ausencias."""
+    return {k: a[k] for k in CLAVES_ACCION if a.get(k) is not None}
 
 
 def plan_desde_respuesta(r: dict, dia: str | None = None) -> dict:

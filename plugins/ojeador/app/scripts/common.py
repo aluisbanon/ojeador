@@ -185,7 +185,8 @@ def entorno_claude() -> dict:
 # tus otras herramientas. Probado con una llamada real a `claude -p`.
 _SECRETOS_PROHIBIDOS = ["./skill/.env", "./state/secrets.env", "./skill/.token_cache.json",
                         "~/.ssh/**", "~/Library/**", "~/.claude/**", "~/.claude.json", "~/.config/**",
-                        "~/.aws/**", "~/.gnupg/**", "~/.netrc", "~/.docker/**", "~/.kube/**"]
+                        "~/.aws/**", "~/.gnupg/**", "~/.netrc", "~/.docker/**", "~/.kube/**",
+                        "~/.codex/**"]
 
 
 def herramientas_prohibidas() -> str:
