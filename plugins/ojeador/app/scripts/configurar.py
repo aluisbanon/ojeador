@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import AVISO_LEGAL_VERSION, ROOT, aviso_aceptado, keychain, load_config, run_client  # noqa: E402
+from reglas_liga import reglas_de, sin_probar  # noqa: E402
 
 CONFIG = ROOT / "config.json"
 
@@ -59,6 +60,7 @@ def estado(cfg: dict) -> dict:
         "modo_prudente_dry_run": bool((cfg.get("guardrails") or {}).get("dry_run", True)),
         "telegram": bool(keychain(n.get("keychain_bot_token", "")) and keychain(n.get("keychain_chat_id", ""))),
         "motor_automatico": "codex" if (cfg.get("agent") or {}).get("motor") == "codex" else "claude",
+        "reglas_sin_probar": sin_probar(liga.get("reglas") or {}),
     }
 
 
@@ -110,6 +112,12 @@ def main() -> int:
             cfg["liga"]["fecha_precios"] = int(dt.datetime.fromtimestamp(inicio).strftime("%y%m%d"))
         cfg["liga"].setdefault("presupuesto_inicial", 20_000_000)
         cfg["liga"].setdefault("plantilla_inicial", 15)
+        # Reglas de la liga (2026-12-13): cuáles no se han probado con El Ojeador.
+        r = run_client(load_config(), ["league-settings"], timeout=60)
+        try:
+            cfg["liga"]["reglas"] = reglas_de(json.loads(r.stdout)) if r.returncode == 0 else {}
+        except ValueError:
+            cfg["liga"]["reglas"] = {}
         guardar(cfg)
         # Histórico completo del tablón desde el inicio de la liga: sin él no cuadra la caja de
         # los rivales (verify_state aborta). Lo hace el recolector la primera vez con cada liga.
@@ -118,7 +126,9 @@ def main() -> int:
         r = subprocess.run([lc["agent"]["client_python"], str(harvester)], capture_output=True,
                            text=True, timeout=600)
         historico = (r.stdout.strip().splitlines() or ["(sin salida)"])[-1]
-        print(json.dumps({**cfg["liga"], "historico_tablon": historico}, ensure_ascii=False, indent=2))
+        print(json.dumps({**cfg["liga"], "historico_tablon": historico,
+                          "reglas_sin_probar": sin_probar(cfg["liga"].get("reglas") or {})},
+                         ensure_ascii=False, indent=2))
     elif cmd == "nombre":
         cfg.setdefault("usuario", {})["nombre"] = " ".join(args).strip()
         guardar(cfg)

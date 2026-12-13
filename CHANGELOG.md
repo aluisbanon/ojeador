@@ -18,6 +18,8 @@ Primera versión pública.
 - La primera vez con cada liga recorre el tablón entero desde el inicio, para que la caja de los
   rivales cuadre desde el primer día (comprobado con una liga real: idéntica al histórico
   recogido durante meses).
+- El dinero y los jugadores con los que arrancó la liga se calculan con tu saldo inicial, sin
+  preguntarlos, y la configuración avisa de las reglas de tu liga que no se han probado.
 - Modo prudente por defecto: aviso legal obligatorio antes de cualquier orden, `dry_run`
   activo, tablón y chat desactivados, ritmo limitado y User-Agent propio.
 - Seguridad (auditoría antes de publicar): el modelo solo puede escribir `state/plan-latest.json`;

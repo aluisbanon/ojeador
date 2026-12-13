@@ -157,7 +157,18 @@ def calcular(cfg) -> dict:
     cache = cargar_cache_precios()
     resultado = {"managers": {}, "alertas": [], "aborta": False}
 
-    for uid in uids:
+    # Presupuesto y plantilla con los que arrancó la liga (2026-12-13): se CALCULAN con tus
+    # datos en vez de preguntarlos. Tu saldo inicial real (`finances.initialBalance`) + el
+    # valor de tu reparto inicial = presupuesto de la liga (comprobado con una liga real: da
+    # exacto). Si no se puede (sin finanzas o sin algún precio), el de config.json.
+    presupuesto, plantilla_ini = PRESUPUESTO_INICIAL, PLANTILLA_INICIAL
+    try:
+        saldo_inicial = _d(client_json(cfg, "finances"), "data", "initialBalance")
+    except (RuntimeError, ValueError):
+        saldo_inicial = None
+    origen = "config.json"
+
+    for uid in sorted(uids, key=lambda u: u != ME):   # yo primero: de mí sale el presupuesto
         squad = squads[uid]
         jugadores = squad.get("players", []) or []
 
@@ -216,7 +227,15 @@ def calcular(cfg) -> dict:
         vals = [precio_inicial(cfg, p, cache) for p in iniciales]
         sin_precio = [p for p, v in zip(iniciales, vals) if v is None]
         valor_inicial = sum(v for v in vals if v)
-        caja = PRESUPUESTO_INICIAL - valor_inicial + flow + bonus
+        if uid == ME and isinstance(saldo_inicial, int) and not sin_precio and iniciales:
+            presupuesto, plantilla_ini = saldo_inicial + valor_inicial, len(iniciales)
+            origen = "calculado con tu saldo inicial"
+            if presupuesto != PRESUPUESTO_INICIAL or plantilla_ini != PLANTILLA_INICIAL:
+                resultado["alertas"].append(
+                    f"Tu liga empezó con {eur(presupuesto)} y {plantilla_ini} jugadores (calculado "
+                    f"con tu saldo inicial), no con {eur(PRESUPUESTO_INICIAL)} y "
+                    f"{PLANTILLA_INICIAL} de config.json: uso lo calculado.")
+        caja = presupuesto - valor_inicial + flow + bonus
 
         # --- plantilla por posicion ---
         conteo = {k: 0 for k in POS.values()}
@@ -268,7 +287,7 @@ def calcular(cfg) -> dict:
             "puja_maxima": int(caja + 0.25 * valores_plantilla.get(uid, 0)),
             "n_iniciales": len(iniciales), "sin_precio": sin_precio,
             "flujo": flow, "bonos": bonus, "compras": compras, "ventas": ventas,
-            "teamsize_real": teamsizes[uid], "teamsize_esperado": PLANTILLA_INICIAL + compras - ventas,
+            "teamsize_real": teamsizes[uid], "teamsize_esperado": plantilla_ini + compras - ventas,
             "posiciones": conteo, "tocados": tocados, "faltan_para_once": faltan,
             "sin_equipo": sin_equipo, "top_jugadores": top_jugadores, "top_puntos": top_puntos,
             "plantilla": plantilla,
@@ -290,10 +309,10 @@ def calcular(cfg) -> dict:
 
     # --- CHEQUEOS 2 y 3: integridad estructural ---
     for uid, m in resultado["managers"].items():
-        if m["n_iniciales"] != 15:
+        if m["n_iniciales"] != plantilla_ini:
             resultado["alertas"].append(
                 f"{m['nombre']}: el reparto inicial reconstruye {m['n_iniciales']} jugadores, "
-                f"no 15 -- su caja puede estar sesgada.")
+                f"no {plantilla_ini} -- su caja puede estar sesgada.")
         if m["teamsize_esperado"] != m["teamsize_real"]:
             resultado["alertas"].append(
                 f"{m['nombre']}: 15+compras-ventas = {m['teamsize_esperado']} pero su teamSize "
@@ -454,6 +473,12 @@ def calcular(cfg) -> dict:
             f"{a['nombre']} ({a['equipo']}) tiene el partido APLAZADO en {a.get('ronda') or 'la jornada'}: "
             f"puntua 0{' y esta EN EL ONCE' if a['en_once'] else ' (esta en el banquillo)'}. "
             f"Se recupera el {a['nueva_fecha']}.")
+    resultado["liga_inicio"] = {"presupuesto": presupuesto, "plantilla": plantilla_ini, "origen": origen}
+    regla_puja = (_LIGA.get("reglas") or {}).get("maximumBid")
+    if regla_puja not in (None, "quarterTeam"):
+        resultado["alertas"].append(
+            f"Tu liga usa otra regla de puja máxima ({regla_puja}): la `puja_maxima` de los rivales "
+            f"está calculada como saldo + 25 % del equipo y puede no valer.")
     return resultado
 
 

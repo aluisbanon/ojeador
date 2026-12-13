@@ -314,6 +314,18 @@ class BiwengerClient:
             "GET", f"{BASE_URL}/league", params={"fields": "*,standings,group", "include": "all"}
         )
 
+    def get_league_settings(self) -> Any:
+        """Reglas de la liga (`settings`, `scoreID`, `type`…). Sin `settings.secret`: es el
+        código de invitación de la liga y no debe salir nunca de aquí."""
+        if self.league_id is None:
+            self.get_account()
+        resp = self._request("GET", f"{BASE_URL}/league/{self.league_id}",
+                             params={"fields": "*,settings"})
+        data = (resp or {}).get("data") or {}
+        ajustes = {k: v for k, v in (data.get("settings") or {}).items() if k != "secret"}
+        return {"data": {k: data.get(k) for k in ("id", "scoreID", "mode", "type", "marketMode")}
+                | {"settings": ajustes}}
+
     def get_home(self) -> Any:
         return self._request("GET", f"{BASE_URL}/home")
 
@@ -786,6 +798,8 @@ def _cli() -> None:
         result = client.get_account()
     elif cmd == "league":
         result = client.get_league()
+    elif cmd == "league-settings":
+        result = client.get_league_settings()
     elif cmd == "home":
         result = client.get_home()
     elif cmd == "season":

@@ -45,6 +45,21 @@ Escribir en el tablón o el chat de la liga está desactivado de serie.
 - Una cuenta de Biwenger con correo y contraseña. Si entras con Google o Apple, crea antes
   una contraseña en Biwenger.
 
+## Ligas con otras reglas
+
+El Ojeador se ha probado en **una liga con las reglas normales** de Biwenger: sistema de puntos
+por defecto, subastas en el mercado diario, sin cláusulas, cesiones, salarios ni sobres, saldo
+de los rivales oculto y puja máxima de saldo + 25 % del equipo. El dinero y los jugadores con
+los que empezó tu liga los calcula solo.
+
+Al configurarlo, te dice qué reglas de tu liga son distintas de esas (`configurar.py estado`,
+línea `reglas_sin_probar`). Puede que funcione igual o que algo no salga bien: las cifras de los
+rivales, por ejemplo, se comprueban contra tu saldo real y, si no cuadran, no se dan.
+
+**Si lo pruebas con otras reglas, cuéntalo** en un
+[issue](https://github.com/aluisbanon/ojeador/issues): qué reglas tiene tu liga y qué ha ido bien
+o mal. Cada liga probada lo mejora para todos.
+
 ## Instalación
 
 ### Con Claude Code

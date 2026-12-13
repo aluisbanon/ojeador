@@ -19,9 +19,12 @@ Usa la skill `ojeador`. Configura El Ojeador paso a paso, en este orden y sin sa
    `! security add-generic-password -U -a "$USER" -s ojeador-biwenger-email -w`
    `! security add-generic-password -U -a "$USER" -s ojeador-biwenger-password -w`
 5. **Elegir liga.** `configurar.py ligas`, enséñale sus ligas y, con la que elija, `configurar.py liga <id>`.
-   Pregúntale con cuánto dinero y cuántos jugadores arrancó su liga (lo normal en Biwenger: 20 M€ y 15).
-   Si no es eso, guárdalo con `configurar.py presupuesto <euros> <jugadores>`: sin ese dato, el cálculo de la
-   caja de los rivales sale mal.
+   Tarda un poco la primera vez: se baja el historial entero de la liga para calcular la caja de los rivales.
+   El dinero y los jugadores con los que arrancó la liga se calculan solos con su saldo inicial; no hace falta
+   preguntarlos (`configurar.py presupuesto <euros> <jugadores>` queda solo por si ese cálculo no se puede hacer).
+   Si `reglas_sin_probar` trae algo, díselo tal cual: El Ojeador se ha probado en una liga con las reglas
+   normales y con las suyas algo puede no salir bien; si lo usa igualmente y ve algo raro (o va todo bien),
+   que lo cuente en GitHub (sección «Ligas con otras reglas» del README). No es motivo para no seguir.
 6. **Nombre.** Pregúntale cómo quiere que le llame y guárdalo con `configurar.py nombre "<nombre>"`.
 7. **Comprobar.** `configurar.py estado` otra vez, y un primer vistazo: `~/.ojeador/scripts/bw team`.
 
