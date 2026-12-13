@@ -287,6 +287,10 @@ class Instalador(unittest.TestCase):
                           "auto_confirm", "prefs.py", '"aceptar"', '"liga"', "notify.py", "automatico.sh"):
             self.assertNotIn(prohibido, todo)
         self.assertIn(str(tmp / "ojeador") + "/scripts/bw", todo)
+        self.assertNotIn("~", todo)   # «~/…» también lo cumpliría una carpeta «~» del proyecto
+        self.assertNotIn("~/.ojeador", texto.split("## En Codex (ChatGPT)")[0])
+        self.assertIn(str(tmp / "ojeador") + "/scripts/verify_state.py", texto)
+        self.assertNotIn("~/.ojeador", configurar)
 
         r = subprocess.run(["/bin/bash", str(copia / "instalar.sh"), "quitar"], env=env,
                            capture_output=True, text=True, timeout=60)

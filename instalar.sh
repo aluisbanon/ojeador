@@ -36,15 +36,19 @@ command -v codex >/dev/null || echo "Aviso: no encuentro el comando codex. Inst�
 # 1. El programa
 bash "$PLUGIN/app/instalar.sh"
 
-# 2. La skill, con las guías que en Claude Code son comandos con barra
+# 2. La skill, con las guías que en Claude Code son comandos con barra. En la copia de Codex,
+# ~/.ojeador pasa a ser la ruta completa: las reglas solo reconocen rutas completas (una regla con
+# «~» la cumpliría también un fichero llamado así dentro de la carpeta del proyecto).
+DEST_SED="$(printf '%s' "$DEST" | sed 's/[&|\\]/\\&/g')"
 rm -rf "$SKILL"
 mkdir -p "$SKILL/references/guias"
-cp "$PLUGIN/skills/ojeador/SKILL.md" "$SKILL/SKILL.md"
+sed "s|~/\.ojeador|$DEST_SED|g" "$PLUGIN/skills/ojeador/SKILL.md" > "$SKILL/SKILL.md"
 cp -R "$PLUGIN/skills/ojeador/references/." "$SKILL/references/"
 for g in "$PLUGIN"/commands/*.md; do
   # ${CLAUDE_PLUGIN_ROOT} no existe en Codex: el paso de instalar ya lo ha hecho este script.
   sed -e "s|bash \"\${CLAUDE_PLUGIN_ROOT}/app/instalar.sh\"|./instalar.sh codex (ya hecho)|g" \
-      -e 's|/ojeador:\([a-z]*\)|la guía \1|g' "$g" > "$SKILL/references/guias/$(basename "$g")"
+      -e 's|/ojeador:\([a-z]*\)|la guía \1|g' -e "s|~/\.ojeador|$DEST_SED|g" \
+      "$g" > "$SKILL/references/guias/$(basename "$g")"
 done
 cat >> "$SKILL/SKILL.md" <<EOF
 
@@ -59,7 +63,8 @@ Esta copia de la skill es para Codex. Diferencias con Claude Code:
   En esas guías, \`\$ARGUMENTS\` es lo que haya dicho la persona.
 - **El programa ya está instalado** en \`$DEST\` (lo hizo \`./instalar.sh codex\`): sáltate el paso
   de instalar de la guía de configurar.
-- **Rutas completas, sin \`cd\` ni \`~\`.** Las reglas de Codex solo reconocen así las consultas:
+- **Rutas completas, sin \`cd\` ni \`~\`** (también donde las referencias digan \`~/.ojeador\` o
+  \`cd …\`). Las reglas de Codex solo reconocen así las consultas:
   \`$DEST/scripts/bw squad\`, \`$DEST/skill/scripts/.venv/bin/python $DEST/scripts/verify_state.py\`,
   \`$DEST/skill/scripts/.venv/bin/python $DEST/skill/scripts/biwenger_client.py market\`, etc.
   Las consultas necesitan internet y el Llavero: si Codex las bloquea, pide permiso para
@@ -71,13 +76,13 @@ Esta copia de la skill es para Codex. Diferencias con Claude Code:
   existe: que lo pegue ella misma en la app Terminal. Tú nunca debes ver su contraseña.
 EOF
 
-# 3. Reglas: solo consultas (nada que cambie la cuenta). Rutas completas, con y sin ~.
+# 3. Reglas: solo consultas (nada que cambie la cuenta) y solo con rutas completas.
 mkdir -p "$(dirname "$REGLAS")"
 PYV="$DEST/skill/scripts/.venv/bin/python"
 CLI="$DEST/skill/scripts/biwenger_client.py"
 regla() {  # regla <token>... → prefix_rule con decisión allow
   local partes=() t
-  for t in "$@"; do partes+=("\"$t\""); done
+  for t in "$@"; do t="${t//\\/\\\\}"; t="${t//\"/\\\"}"; partes+=("\"$t\""); done
   local IFS=,
   printf 'prefix_rule(pattern = [%s], decision = "allow")\n' "${partes[*]}"
 }
@@ -85,7 +90,7 @@ regla() {  # regla <token>... → prefix_rule con decisión allow
   echo "# El Ojeador: consultas que Codex puede ejecutar sin preguntar (solo lectura)."
   echo "# Lo crea ./instalar.sh codex y lo quita ./instalar.sh quitar. Nada de aquí puja, vende ni"
   echo "# cambia tu alineación: eso Codex te lo pregunta siempre."
-  for base in "$DEST" "~/.ojeador"; do
+  for base in "$DEST"; do
     regla "$base/scripts/bw"
     for s in exposure.py mercado.py review.py scoreboard.py squad.py metricas.py pujas.py; do
       regla "$base/scripts/$s"
