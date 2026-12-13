@@ -28,3 +28,7 @@ Primera versión pública.
   de ofertas y nunca se reutiliza un plan viejo.
 - Skill: la caja y la puja máxima de los rivales salen de `verify_state.py` y `pujas.py`, no
   del método viejo de `teamValue`.
+- Seguridad (auditoría del 2026-12-13): aceptar una venta grande pide confirmación según el
+  importe real de la oferta; lo automático no aprueba propuestas de hace más de 24 h; `ok N`
+  por texto enseña la acción y pide confirmarla con un botón; las alineaciones se enseñan
+  con su formación, capitán y once.

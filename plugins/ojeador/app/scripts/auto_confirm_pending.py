@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +45,20 @@ import notify  # noqa: E402
 import telegram_bridge as tb  # noqa: E402
 from common import aviso_aceptado, STATE, load_config, log, paused, pending_lock  # noqa: E402
 from should_execute import limpiar_marca_hoy, toca_ahora  # noqa: E402
+
+
+# Auditoría 2026-12-13: lo automático no aprueba propuestas viejas. Si la pasada diaria falla,
+# la cola de ayer seguiría en disco y se ejecutaría otro día con decisiones de otro momento.
+# 24 h cubre el caso más largo legítimo (plan de las 17:00 para una jornada de mediodía).
+CADUCIDAD_S = 24 * 3600
+
+
+def cola_vigente(p: dict, ahora: float | None = None) -> bool:
+    """True si la cola la generó apply_plan hace menos de CADUCIDAD_S. Sin hora, no vale."""
+    generado = p.get("generado")
+    if not isinstance(generado, (int, float)):
+        return False
+    return 0 <= (ahora if ahora is not None else time.time()) - generado <= CADUCIDAD_S
 
 
 def main() -> int:
@@ -95,6 +110,13 @@ def main() -> int:
     acciones = p.get("acciones") or []
     if not acciones:
         log("auto_confirm_pending: pending.json sin acciones, nada que hacer")
+        return 0
+
+    if not cola_vigente(p):
+        log(f"auto_confirm_pending: las {len(acciones)} propuesta(s) pendientes son de hace más de "
+            f"24 h: no se aprueban solas (quedan para `ok N`). Reintento en 15 min por si llega "
+            f"un plan nuevo", level="WARN")
+        limpiar_marca_hoy()
         return 0
 
     if paused():

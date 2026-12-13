@@ -42,7 +42,7 @@ LONG_POLL = 25   # segundos que Telegram retiene la conexión esperando mensajes
 AYUDA = """*Comandos*
 `estado` — saldo, exposición y riesgo
 `plan` — propuestas pendientes, con botones ✅ Sí / ❌ No / ℹ️ Más info
-`ok N` — ejecuta la propuesta N de verdad (dinero real); el botón ✅ Sí pide confirmar
+`ok N` — te enseña la propuesta N y la ejecuta de verdad al confirmar (dinero real), igual que ✅ Sí
 `ko N` (o `no N`) — la descarta, no hace nada
 `rendimiento` — gana/pierde + plusvalía de tus fichajes reales
 `bono` — proyección del bono de fin de jornada con puntos ya confirmados
@@ -347,6 +347,13 @@ def _describir(a: dict, players: dict, managers: dict) -> tuple[str, str]:
         corta.append(escape_md(", ".join(player_label(players, x) for x in oferta["players"])))
     elif pid is not None:
         corta.append(escape_md(player_label(players, pid)))
+    elif a["type"] == "lineup":
+        # Auditoría 2026-12-13: lo que se aprueba es esto, no el motivo que redacta el modelo.
+        corta.append(escape_md(str(a.get("formation") or "¿formación?")))
+        cap = a.get("captain")
+        corta.append(f"capitán: {escape_md(player_label(players, cap))}" if cap else "sin capitán")
+        once = a.get("players") or []
+        detalle.append(f"Once ({len(once)}): " + escape_md(", ".join(player_label(players, x) for x in once)))
     elif a.get("reason"):
         # Sin jugador (p. ej. retirar una puja: solo trae la oferta), el principio
         # del motivo es lo único que dice de qué va.
@@ -450,6 +457,21 @@ def mensajes_plan(cfg: dict) -> list[dict]:
     return out
 
 
+def pedir_confirmacion(cfg: dict, n: int) -> str | list[dict]:
+    """`ok N` escrito: enseña la acción N tal como está AHORA y pide confirmarla con un botón
+    atado a su huella. Auditoría 2026-12-13: si la lista cambiaba entre ver el plan y escribir
+    `ok 1`, se ejecutaba la nueva acción 1 sin verla."""
+    _p, acciones, players, managers = _contexto_plan(cfg)
+    a = next((x for x in acciones if x["n"] == n), None)
+    if not a:
+        return f"No hay ninguna acción {n}. Manda `plan` para ver las pendientes."
+    corta, detalle = _describir(a, players, managers)
+    completo = corta + ("\n\n" + detalle if detalle else "")
+    h = _huella(a)
+    return [{"texto": f"{completo}\n\n⚠️ *¿Ejecutar de verdad?* Es dinero real.",
+             "botones": [[("✅ Confirmar", f"conf:{n}:{h}"), ("↩️ Cancelar", f"cancelar:{n}:{h}")]]}]
+
+
 def cmd_plan(cfg: dict) -> str:
     """Versión en texto (sin botones), con el detalle completo."""
     p, acciones, players, managers = _contexto_plan(cfg)
@@ -459,7 +481,8 @@ def cmd_plan(cfg: dict) -> str:
     for a in acciones:
         corta, detalle = _describir(a, players, managers)
         bloques.append(corta + ("\n" + detalle if detalle else ""))
-    bloques.append("Responde `ok N` para ejecutarla de verdad, o `ko N` (o `no N`) para descartarla.")
+    bloques.append("Responde `ok N` para ejecutarla de verdad (te la enseño y confirmas con un botón), "
+                   "o `ko N` (o `no N`) para descartarla.")
     return "\n\n".join(bloques)
 
 
@@ -901,7 +924,9 @@ def despachar(cfg: dict, texto: str) -> str | list[dict]:
 
     partes = bajo.split()
     if len(partes) == 2 and partes[0] in ("ok", "si", "sí", "no", "ko") and partes[1].isdigit():
-        return cmd_decidir(cfg, int(partes[1]), aprobar=partes[0] not in ("no", "ko"))
+        if partes[0] in ("no", "ko"):
+            return cmd_decidir(cfg, int(partes[1]), aprobar=False)
+        return pedir_confirmacion(cfg, int(partes[1]))
 
     return cmd_chat(cfg, t)
 

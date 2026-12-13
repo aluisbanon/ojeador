@@ -12,6 +12,7 @@ import argparse
 from pathlib import Path
 import json
 import sys
+import time
 
 from common import (aviso_aceptado, STATE, append_ledger, die, eur, load_config, log, paused,
                     pending_lock, run_client, spent_today)
@@ -251,6 +252,9 @@ def validate(actions: list, g: dict, balance: int | None, on_sale: int = 0,
 
             pids = info["players"]
             tras_venta = plantilla_actual - len(pids)
+            # Auditoría 2026-12-13: el umbral de confirmación se mide con el importe REAL de la
+            # oferta, no con el `amount` del plan (lo escribe el modelo y puede faltar o ser 0).
+            amount = max(amount, int(info.get("amount") or 0))
 
             # (1) nunca dejar la plantilla sin poder formar un once
             if tras_venta < 11:
@@ -606,7 +610,8 @@ def main() -> int:
     if not args.approved:
         with pending_lock():  # el mismo lock que `ok N` y la fase automática
             (STATE / "pending.json").write_text(
-                json.dumps({"day": plan.get("day"), "acciones": pendientes}, ensure_ascii=False, indent=2),
+                json.dumps({"day": plan.get("day"), "generado": int(time.time()),
+                            "acciones": pendientes}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
     summary["pendientes"] = pendientes
