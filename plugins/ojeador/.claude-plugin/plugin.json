@@ -1,0 +1,14 @@
+{
+  "name": "ojeador",
+  "version": "1.0.0",
+  "description": "El Ojeador: asistente no oficial para tu liga de Biwenger. Analiza mercado, rivales y alineación con datos, propone pujas y ventas y, solo si tú lo activas, las ejecuta. Bot de Telegram opcional. Sin relación con Biwenger ni LaLiga.",
+  "author": {
+    "name": "aluisbanon",
+    "email": "hola@aluisbanon.com",
+    "url": "https://aluisbanon.com"
+  },
+  "homepage": "https://github.com/aluisbanon/ojeador",
+  "repository": "https://github.com/aluisbanon/ojeador",
+  "license": "MIT",
+  "keywords": ["futbol", "laliga", "mercado", "alineacion", "telegram", "espanol"]
+}

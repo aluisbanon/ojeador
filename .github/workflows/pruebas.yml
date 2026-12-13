@@ -1,0 +1,19 @@
+name: pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: El aviso legal del plugin es el mismo que el de la raíz
+        run: cmp AVISO-LEGAL.md plugins/ojeador/AVISO-LEGAL.md
+      - name: Instalar en una carpeta temporal y pasar las pruebas
+        run: |
+          export OJEADOR_HOME="$RUNNER_TEMP/ojeador"
+          bash plugins/ojeador/app/instalar.sh
+          cd "$OJEADOR_HOME"
+          skill/scripts/.venv/bin/python -m unittest discover -s tests -v

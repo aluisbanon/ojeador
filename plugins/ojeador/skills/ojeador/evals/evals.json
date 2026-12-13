@@ -1,0 +1,35 @@
+{
+  "skill_name": "ojeador",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "No tengo Claude in Chrome conectado ahora mismo. Dudo entre fichar a estos dos delanteros para mi Biwenger, ¿a cuál ficho?\n\nJugador A (Álex Sola, delantero): precio 8.2M, puntos últimas 5 jornadas: 4, 12, 2, 9, 15 (media temporada 6.1), próximos 3 rivales: Getafe (casa), Betis (fuera), Alavés (casa), titular indiscutible.\n\nJugador B (Marc Ferrero, delantero): precio 6.5M, puntos últimas 5 jornadas: 7, 6, 8, 5, 7 (media temporada 6.8), próximos 3 rivales: Real Madrid (fuera), Barcelona (casa), Sevilla (fuera), titular pero con rotaciones ocasionales.",
+      "expected_output": "Tabla comparativa con las variables de player_scoring.md (precio, forma reciente, consistencia, próximos rivales, rol), recomendación explícita con justificación basada en los números dados (no en fama de los jugadores), y mención del trade-off riesgo/techo entre un perfil irregular con más techo (A) y uno consistente y más barato (B).",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Analízame el mercado, aquí tienes los jugadores que estoy vigilando con su evolución de precio y puntos recientes:\n\n- Jon Aranda (centrocampista): precio 5.1M (subió +0.6M en 5 días), puntos últimas 3 jornadas: 3, 2, 4 (media temporada 5.5)\n- Iker Muro (defensa): precio 3.8M (bajó -0.4M en 5 días), puntos últimas 3 jornadas: 9, 7, 8 (media temporada 4.2), volvió de lesión hace 4 jornadas\n- Rubén Casal (portero): precio 4.5M (estable últimos 5 días), puntos últimas 3 jornadas: 6, 6, 7 (media temporada 6.1)\n\n¿Alguno de estos es una ganga o está inflado?",
+      "expected_output": "Clasifica cada jugador según la matriz de divergencia precio/rendimiento de market_analysis.md: Aranda como sobrevalorado (precio subiendo, rendimiento cayendo), Muro como infravalorado/oportunidad de rebote (precio bajando pero rendimiento reciente muy por encima de su media, contexto de vuelta de lesión), Casal como precio ya ajustado a su rendimiento estable. Debe citar los números, no solo etiquetar.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Necesito el once para la próxima jornada. Esta es mi plantilla disponible (los que no están aquí son bajas):\n\nPorteros: Casal (6.1 media)\nDefensas: Muro (4.2 media, rival Alavés en casa), Peña (5.8 media, rival Girona fuera), Salido (3.9 media, rival Real Madrid fuera, duda por golpe)\nCentrocampistas: Aranda (5.5 media, rival Alavés en casa), Bosch (7.2 media, rival Girona fuera), Ferrero está en ataque no aquí\nDelanteros: Sola (6.1 media, rival Alavés en casa), Ferrero (6.8 media, rival Getafe fuera)\n\nSolo tengo 3 defensas disponibles y uno es duda. ¿Qué alineación saco?",
+      "expected_output": "Debe notar la limitación de solo 3 defensas disponibles (uno duda) y proponer una formación que se ajuste a los efectivos reales (p.ej. 3-4-3 o similar), no asumir 4-3-3 por defecto. Debe mencionar explícitamente la duda de Salido y qué hacer si no juega. Formato con tabla posición/jugador/rival/motivo como en el SKILL.md.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Mídeme a mi rival 'Carlos' de la liga. Va 2º con 410 puntos (yo voy 3º con 385). Su plantilla:\n\n- Delantero estrella: Isak-alike, 14M, le ha dado el 35% de sus puntos totales esta temporada\n- Resto de plantilla: valores medios-bajos, no ha hecho ningún fichaje en las últimas 4 jornadas\n- Presupuesto disponible: 0.8M (casi todo invertido)\n- Su defensa tiene los 3 jugadores más baratos posibles de la liga (bajo rendimiento)\n\n¿Dónde tiene puntos débiles?",
+      "expected_output": "Informe con el formato de rival_profiling.md: identifica alta dependencia de su delantero estrella (35% de puntos) como debilidad explotable, defensa descuidada como debilidad estructural, estilo de mercado conservador/pasivo (sin movimientos en 4 jornadas) y presupuesto casi agotado como ventana de oportunidad (no puede reaccionar a fichajes). Debe terminar con acción concreta, no solo descripción.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "Quiero pujar por Vinicius-alike, un delantero estrella que ha puesto en venta un manager fuera de mi liga (puja a sobre cerrado, no veo lo que ofrecen los demás). Somos 3 los interesados en mi liga aparte de mí: Marta, Carlos y David. No estoy 100% seguro de cuál fue el presupuesto inicial de la liga, creo que 100M para todos pero no lo puedo confirmar. Esto es lo que tengo del tablón de transacciones de las últimas semanas:\n\n- Jornada 10: Marta vendió a Pérez (defensa) por 5M\n- Jornada 11: Carlos compró a Núñez (centrocampista) por 7M\n- Jornada 12: David vendió a López (delantero) por 3M\n- Jornada 13: Carlos vendió a Ibáñez (defensa) por 4M\n- Jornada 13: David compró a Soto (defensa) por 2M\n\nNo tengo confirmado si hay prima en efectivo por jornada en nuestra liga. Marta y David andan flojos de delanteros en su plantilla, Carlos ya tiene 3 delanteros buenos. ¿Cuánto pujo?",
+      "expected_output": "Debe reconstruir un ledger estimado por rival a partir de las transacciones dadas (asumiendo 100M inicial pero marcándolo explícitamente como no confirmado), señalar que sin la prima por jornada confirmada el número es una cota mínima, cruzar presupuesto con necesidad real de delantero (Marta y David con hueco, Carlos sin necesidad pese a tener caja), dar una puja recomendada con rango, y dejar explícita la incertidumbre en vez de una cifra falsamente precisa.",
+      "files": []
+    }
+  ]
+}

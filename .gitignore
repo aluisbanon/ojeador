@@ -1,0 +1,22 @@
+# Secretos: nunca al repo
+.env
+*.token*
+secrets.env
+config.json
+!plugins/ojeador/app/config.example.json
+
+# Datos de una instalación (viven en ~/.ojeador, no aquí)
+data/
+state/
+logs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# macOS y restos
+.DS_Store
+*.bak
+_tmp_*
+.claude/settings.local.json

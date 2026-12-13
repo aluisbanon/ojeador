@@ -1,0 +1,45 @@
+#!/bin/bash
+# Wrapper de SOLO LECTURA sobre biwenger_client.py.
+# Es lo único que la fase de decisión puede ejecutar: aunque el modelo quisiera
+# pujar o vender, aquí no hay forma. De escribir se encarga apply_plan.py.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Vía load_config para que valga en los dos Macs (recalcula rutas que no existen aquí).
+PY="$(/usr/bin/python3 -c 'import sys;sys.path.insert(0,"'"$ROOT"'/scripts");from common import load_config;print(load_config()["agent"]["client_python"])')"
+SCRIPT="$(/usr/bin/python3 -c 'import sys;sys.path.insert(0,"'"$ROOT"'/scripts");from common import load_config;print(load_config()["agent"]["client_script"])')"
+[ -x "$PY" ] || PY="/usr/bin/python3"
+
+case "${1:-}" in
+  account|league|home|season|team|market|market-evolution|all-players)
+    exec "$PY" "$SCRIPT" "$1" ;;
+  player)
+    [ $# -ge 2 ] || { echo "Uso: bw player <id_o_slug>" >&2; exit 64; }
+    exec "$PY" "$SCRIPT" player "$2" ;;
+  chat-inbox)
+    # Mis conversaciones del chat (privados + liga), SOLO LECTURA. Enviar va por
+    # `chat_post` en el plan, con `ok N`.
+    exec "$PY" "$SCRIPT" chat-inbox ;;
+  squad)
+    # Plantilla enriquecida (racha, estado, aplazados, once, capitan) en una sola
+    # llamada. Evita que haya que iterar `bw player` o escribir scripts temporales,
+    # las dos cosas bloqueadas a proposito.
+    shift
+    exec "$PY" "$ROOT/scripts/squad.py" "$@" ;;
+  metricas)
+    # Regularidad, €/punto, rango y proyección de precio, titularidad, calendario.
+    shift
+    exec "$PY" "$ROOT/scripts/metricas.py" "$@" ;;
+  pujas)
+    # Puja estimada de cada rival y puja sugerida. Solo lee (--refrescar lanza
+    # verify_state.py, que también es de solo lectura).
+    shift
+    exec "$PY" "$ROOT/scripts/pujas.py" "$@" ;;
+  ""|-h|--help)
+    echo "Solo lectura: account | league | home | season | team | market | market-evolution | all-players | player <id_o_slug> | squad [--json] | chat-inbox | metricas <jugadores|--plantilla|--mercado> | pujas <jugadores|--mercado|--curva>"
+    exit 0 ;;
+  *)
+    echo "Comando no permitido en la fase de decisión: $1" >&2
+    echo "Las acciones de escritura van en state/plan-latest.json, las ejecuta apply_plan.py" >&2
+    exit 77 ;;
+esac

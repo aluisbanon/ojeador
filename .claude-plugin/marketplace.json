@@ -1,0 +1,16 @@
+{
+  "name": "ojeador",
+  "description": "El Ojeador: asistente no oficial para tu liga de Biwenger, con bot de Telegram opcional.",
+  "owner": {
+    "name": "aluisbanon",
+    "email": "hola@aluisbanon.com"
+  },
+  "plugins": [
+    {
+      "name": "ojeador",
+      "source": "./plugins/ojeador",
+      "description": "Asistente no oficial para tu liga de Biwenger: mercado, pujas, rivales y alineación. Telegram y modo automático opcionales.",
+      "version": "1.0.0"
+    }
+  ]
+}

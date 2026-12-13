@@ -1,0 +1,68 @@
+{
+  "_comment": "Config de El Ojeador. /ojeador:configurar la copia a ~/.ojeador/config.json y la rellena. Sin credenciales: van al Llavero de macOS.",
+  "usuario": {
+    "nombre": ""
+  },
+  "liga": {
+    "league_id": null,
+    "user_id": null,
+    "nombre": "",
+    "score_id": "1",
+    "inicio_ts": null,
+    "fecha_precios": null,
+    "presupuesto_inicial": 20000000,
+    "plantilla_inicial": 15
+  },
+  "aviso_legal": {
+    "aceptado": null,
+    "version": null
+  },
+  "agent": {
+    "claude_bin": ""
+  },
+  "snapshot": {
+    "_comment": "subcomando del cliente -> fichero dentro de data/YYYY-MM-DD/",
+    "commands": {
+      "account": "account.json",
+      "team": "team.json",
+      "market": "market.json",
+      "league": "league.json",
+      "home": "home.json",
+      "season": "season.json",
+      "market-evolution": "market-evolution.json"
+    },
+    "keep_days": 400
+  },
+  "guardrails": {
+    "_comment": "Valores prudentes por defecto. dry_run=true: analiza y propone, pero NO toca tu cuenta. Ponlo a false solo cuando confíes en lo que propone.",
+    "dry_run": true,
+    "max_bid_eur": 5000000,
+    "max_daily_spend_eur": 10000000,
+    "max_actions_per_run": 6,
+    "allowed_actions": [
+      "bid",
+      "cancel_bid",
+      "sell",
+      "unsell",
+      "respond_offer",
+      "lineup"
+    ],
+    "_allowed_actions": "board_post y chat_post (escribir en el tablón o el chat de la liga en tu nombre) están fuera por defecto. Añádelas solo si quieres.",
+    "board_max_chars": 500,
+    "confirm_above_eur": 1000000,
+    "max_players_on_sale": 5,
+    "lineup_requires_captain": true,
+    "lineup_requires_confirm": true,
+    "max_credits_per_run": 2,
+    "max_share_of_maximum_bid": 1.0,
+    "hard_zero_window_hours": 24
+  },
+  "notify": {
+    "channel": "telegram",
+    "keychain_bot_token": "ojeador-telegram-bot",
+    "keychain_chat_id": "ojeador-telegram-chat"
+  },
+  "chat": {
+    "firebase_api_key": ""
+  }
+}
