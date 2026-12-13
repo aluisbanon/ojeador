@@ -14,6 +14,7 @@ jobs:
       - name: Instalar en una carpeta temporal y pasar las pruebas
         run: |
           export OJEADOR_HOME="$RUNNER_TEMP/ojeador"
+          export OJEADOR_REPO="$GITHUB_WORKSPACE"
           bash plugins/ojeador/app/instalar.sh
           cd "$OJEADOR_HOME"
           skill/scripts/.venv/bin/python -m unittest discover -s tests -v

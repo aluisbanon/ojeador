@@ -6,7 +6,8 @@ Dos capas, a propósito:
 - **Rápida (sin modelo):** `estado`, `plan`, `ok N`, `no N`, `pausa`, `sigue`, `ayuda`.
   Aprobar una puja es un sí o un no sobre algo ya decidido y validado; no debe pasar
   por un LLM. Coste cero y respuesta inmediata.
-- **Conversacional (con modelo):** cualquier otro texto se le pasa a `claude -p` con la
+- **Conversacional (con modelo):** cualquier otro texto se le pasa a `claude -p` (o a Codex si
+  agent.motor es "codex": ver _chat_codex y scripts/motor.py) con la
   skill cargada. Puede leer y proponer, pero NO ejecutar: si propone acciones las deja
   en state/plan-latest.json, se validan con los guardrails y te las devuelve numeradas
   para que las apruebes con `ok N`.
@@ -544,11 +545,19 @@ def cmd_decidir(cfg: dict, n: int, aprobar: bool, huella: str | None = None,
 
 
 # --------------------------------------------------------------------------- capa conversacional
+def _motor() -> str:
+    """"claude" o "codex" (agent.motor de config.json)."""
+    import motor  # noqa: PLC0415
+    return motor.motor()
+
+
 def _sesion_vigente() -> str | None:
     """session_id de la conversación en curso, si no ha caducado."""
     import datetime as _dt
     d = _json(SESSION_FILE)
     if not d or not d.get("session_id"):
+        return None
+    if d.get("motor", "claude") != _motor():
         return None
     try:
         ultimo = _dt.datetime.fromisoformat(d["ts"])
@@ -565,7 +574,8 @@ def _guardar_sesion(session_id: str | None) -> None:
         return
     STATE.mkdir(parents=True, exist_ok=True)
     SESSION_FILE.write_text(
-        json.dumps({"session_id": session_id, "ts": _dt.datetime.now().isoformat(timespec="seconds")}),
+        json.dumps({"session_id": session_id, "ts": _dt.datetime.now().isoformat(timespec="seconds"),
+                    "motor": _motor()}),
         encoding="utf-8")
 
 
@@ -623,7 +633,30 @@ porqué; no ejecutes acciones; si hay que actuar escribe el plan en `state/plan-
 y dilo.)"""
 
 
+def _chat_codex(cfg: dict, mensaje: str) -> list:
+    """Chat con ChatGPT (Codex). Codex no escribe nada: devuelve la respuesta y las acciones, y
+    aquí se guardan como plan pendiente, igual que si las hubiera escrito Claude."""
+    import motor  # noqa: PLC0415
+    sesion = _sesion_vigente()
+    prompt = (PROMPT_SEGUIMIENTO if sesion else PROMPT_CHAT).format(mensaje=mensaje)
+    r = motor.chat(cfg, prompt, sesion)
+    if "error" in r:
+        if r["error"].startswith(("🔑", "⚠️")):
+            return r["error"]
+        return f"ChatGPT no ha podido responder: {r['error']}. Los comandos sin modelo siguen funcionando."
+    _guardar_sesion(r.get("hilo") or sesion)
+    mensajes = [mensaje_con_detalle(r["texto"])]
+    if r["acciones"]:
+        motor.guardar_plan(motor.plan_desde_respuesta({"actions": r["acciones"], "summary": r["resumen"]}))
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "apply_plan.py"), "--dry-run"],
+                       capture_output=True, text=True, cwd=str(ROOT), timeout=180)
+        mensajes += mensajes_plan(cfg)
+    return mensajes
+
+
 def cmd_chat(cfg: dict, mensaje: str) -> str:
+    if _motor() == "codex":
+        return _chat_codex(cfg, mensaje)
     claude = resolver_claude(cfg)
 
     plan_antes = (STATE / "plan-latest.json").read_text(encoding="utf-8") \

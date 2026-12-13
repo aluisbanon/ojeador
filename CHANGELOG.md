@@ -5,6 +5,10 @@
 Primera versión pública.
 
 - Plugin `ojeador` para Claude Code: análisis de mercado, pujas, rivales y alineación.
+- También con ChatGPT: `./instalar.sh codex` instala la skill en Codex (las guías de los
+  comandos se piden con palabras) con reglas que solo dejan pasar las consultas, y
+  `configurar.py motor codex` hace que el modo automático y el chat de Telegram usen ChatGPT,
+  sin internet, sin escritura y leyendo solo `~/.ojeador` dentro de tu carpeta personal.
 - Comandos `/ojeador:configurar`, `hoy`, `mercado`, `alineacion`, `telegram` y `automatico`.
 - Bot de Telegram opcional y tareas automáticas con `launchd`.
 - Modo prudente por defecto: aviso legal obligatorio antes de cualquier orden, `dry_run`

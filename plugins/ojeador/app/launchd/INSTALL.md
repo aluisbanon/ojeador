@@ -5,7 +5,7 @@ Se generan desde estas plantillas `.plist.tpl` con tus rutas y se cargan en tu s
 
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
-| `com.ojeador.daily` | 13:00 | **Fase 1:** analiza con Claude, simula el plan y te lo manda por Telegram. Nunca toca la cuenta. |
+| `com.ojeador.daily` | 13:00 | **Fase 1:** analiza con Claude o ChatGPT (según `agent.motor`), simula el plan y te lo manda por Telegram. Nunca toca la cuenta. |
 | `com.ojeador.execute` | cada 15 min | **Fase 2:** solo en modo automático (`dry_run=false`), ejecuta lo propuesto antes del arranque de la jornada. En modo prudente solo te recuerda lo pendiente. |
 | `com.ojeador.telegram` | siempre | Bot de Telegram: `estado`, `plan`, `ok N`, `no N`, `pausa`, `sigue`, `ficha X`, `puja X` y preguntas libres. |
 | `com.ojeador.morning` | 07:30 | Informe del cierre de mercado, sin usar el modelo. |

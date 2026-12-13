@@ -165,6 +165,33 @@ if [ "$REPORT_ONLY" -eq 1 ]; then
   exit 0
 fi
 
+# Motor del modelo (agent.motor en config.json): "claude" (por defecto) o "codex" (ChatGPT).
+MOTOR="$("$PY" -c 'import sys;sys.path.insert(0,"scripts");from motor import motor;print(motor())' 2>/dev/null || echo claude)"
+if [ "$MOTOR" = "codex" ]; then
+# --- 2 bis. Decisión con ChatGPT (Codex) ------------------------------------------------
+# Ver scripts/motor.py: Codex solo lee (y dentro de tu usuario, solo esta carpeta), sin
+# internet ni escritura. motor.py le saca antes los datos, y guarda él el plan que devuelve.
+PROMPT_FILE="state/.prompt-decision.md"
+printf '%s\n' "$PROMPT" > "$PROMPT_FILE"
+PLAN_ANTES="$(stat -f %m state/plan-latest.json 2>/dev/null || echo 0)"
+rm -f state/motor-motivo.txt
+echo "--- fase 2: decidiendo con ChatGPT (Codex) (tarda unos minutos) ---"
+"$PY" scripts/motor.py diario "$PROMPT_FILE" > "logs/codex-$TODAY.log" 2>&1
+MOTOR_RC=$?
+rm -f "$PROMPT_FILE"
+echo "--- fase 2 terminada (rc=$MOTOR_RC) ---"
+PLAN_DESPUES="$(stat -f %m state/plan-latest.json 2>/dev/null || echo 0)"
+if [ "$MOTOR_RC" -ne 0 ] || [ "$PLAN_DESPUES" = "$PLAN_ANTES" ] || [ ! -s state/plan-latest.json ]; then
+  MOTIVO="$(cat state/motor-motivo.txt 2>/dev/null)"
+  [ -z "$MOTIVO" ] && MOTIVO="ChatGPT (Codex) no dejó un plan nuevo"
+  echo "ChatGPT (Codex) no dejó un plan NUEVO (rc=$MOTOR_RC): no se reutiliza el anterior. $MOTIVO" >&2
+  if [ "$MODE" != "on-demand" ]; then
+    avisar "*Biwenger* · ❌ El agente no ha podido decidir hoy: $MOTIVO. Detalle en logs/codex-$TODAY.log."
+  fi
+  exit 1
+fi
+else
+# --- 2. Decisión con Claude Code (por defecto) ----------------------------------------------
 # Herramientas permitidas: lectura de ficheros, la hora y el wrapper de solo
 # lectura scripts/bw. Sin Bash libre no puede ejecutar acciones aunque quiera.
 # Solo lectura. `exposure.py` y `review.py` se permiten porque el prompt le dice
@@ -234,6 +261,7 @@ if [ ! -s state/plan-latest.json ]; then
   "$PY" scripts/explain_claude_log.py "logs/claude-$TODAY.json" >&2 || true
   sin_plan
 fi
+fi  # fin de la decisión con Claude
 
 # Guarda el plan del día para poder auditar después
 cp state/plan-latest.json "data/$TODAY/plan.json" 2>/dev/null || true

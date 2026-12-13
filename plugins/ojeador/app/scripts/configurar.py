@@ -7,6 +7,8 @@
     configurar.py nombre "<nombre>"      cómo quieres que te llame
     configurar.py presupuesto <euros> [jugadores]   caja y plantilla con las que arrancó tu liga
                                          (por defecto 20.000.000 y 15)
+    configurar.py motor <claude|codex>   qué modelo usan el modo automático y el chat de Telegram:
+                                         Claude (Claude Code) o ChatGPT (Codex)
     configurar.py aceptar                registra que aceptas AVISO-LEGAL.md (versión vigente)
     configurar.py retirar                retira la aceptación: vuelve a solo consulta
 
@@ -56,6 +58,7 @@ def estado(cfg: dict) -> dict:
         "aviso_legal_version_vigente": AVISO_LEGAL_VERSION,
         "modo_prudente_dry_run": bool((cfg.get("guardrails") or {}).get("dry_run", True)),
         "telegram": bool(keychain(n.get("keychain_bot_token", "")) and keychain(n.get("keychain_chat_id", ""))),
+        "motor_automatico": "codex" if (cfg.get("agent") or {}).get("motor") == "codex" else "claude",
     }
 
 
@@ -122,6 +125,23 @@ def main() -> int:
             cfg["liga"]["plantilla_inicial"] = int(args[1])
         guardar(cfg)
         print(json.dumps(cfg["liga"], ensure_ascii=False, indent=2))
+    elif cmd == "motor":
+        eleccion = (args[0].strip().lower() if args else "")
+        eleccion = {"chatgpt": "codex"}.get(eleccion, eleccion)
+        if eleccion not in ("claude", "codex"):
+            print("Uso: configurar.py motor claude   (Claude Code)  ·  configurar.py motor codex   (ChatGPT)")
+            return 1
+        if eleccion == "codex":
+            import motor  # noqa: PLC0415
+            problema = motor.comprobar_aislamiento(cfg)
+            if problema:
+                print(f"No cambio a ChatGPT: {problema}.")
+                return 1
+        cfg.setdefault("agent", {})["motor"] = eleccion
+        guardar(cfg)
+        print("Listo: el modo automático y el chat de Telegram usarán "
+              + ("ChatGPT (Codex). Comprueba que has iniciado sesión con `codex login`."
+                 if eleccion == "codex" else "Claude (Claude Code)."))
     elif cmd == "aceptar":
         cfg["aviso_legal"] = {"aceptado": dt.datetime.now().isoformat(timespec="seconds"),
                               "version": AVISO_LEGAL_VERSION}

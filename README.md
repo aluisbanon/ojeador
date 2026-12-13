@@ -1,7 +1,8 @@
 # El Ojeador
 
-**Tu segundo entrenador para la liga de Biwenger.** El Ojeador es un plugin para
-[Claude Code](https://claude.com/claude-code) que analiza tu liga con datos (mercado,
+**Tu segundo entrenador para la liga de Biwenger.** El Ojeador es un asistente para
+[Claude Code](https://claude.com/claude-code) o para ChatGPT en
+[Codex](https://developers.openai.com/codex), el que uses, que analiza tu liga con datos (mercado,
 rivales, puntos, calendario) y te dice a quién fichar, cuánto pujar, a quién vender y
 qué once poner. Si tú quieres, también lo hace por ti.
 
@@ -38,14 +39,15 @@ Escribir en el tablón o el chat de la liga está desactivado de serie.
 ## Requisitos
 
 - macOS (usa el Llavero y `launchd`).
-- [Claude Code](https://claude.com/claude-code) con tu propia cuenta.
+- [Claude Code](https://claude.com/claude-code) o [Codex](https://developers.openai.com/codex)
+  (ChatGPT), con tu propia cuenta.
 - Python 3.10 o superior (`brew install python`).
 - Una cuenta de Biwenger con correo y contraseña. Si entras con Google o Apple, crea antes
   una contraseña en Biwenger.
 
 ## Instalación
 
-En Claude Code:
+### Con Claude Code
 
 ```
 /plugin marketplace add aluisbanon/ojeador
@@ -55,6 +57,23 @@ En Claude Code:
 
 `/ojeador:configurar` copia El Ojeador a `~/.ojeador`, te enseña el aviso legal, te
 pide que guardes tus credenciales en el Llavero (Claude no las ve) y elige tu liga.
+
+### Con ChatGPT (Codex)
+
+En la app Terminal:
+
+```
+git clone https://github.com/aluisbanon/ojeador
+cd ojeador
+./instalar.sh codex
+```
+
+Después abre Codex y pídeselo con naturalidad: «configura El Ojeador». Hace lo mismo que
+`/ojeador:configurar`, y las contraseñas las escribes tú en la Terminal (ChatGPT no las ve).
+
+`./instalar.sh codex` deja que Codex ejecute sin preguntarte **solo las consultas** de
+El Ojeador (necesitan internet y tu Llavero, que Codex bloquea de serie). Pujar, vender,
+cambiar la alineación o tocar tus ficheros te lo sigue preguntando siempre.
 
 ## Uso
 
@@ -70,9 +89,27 @@ Fermín?», «¿qué once pongo esta jornada?», «¿cómo va Rival A de caja?»
 | `/ojeador:automatico` | Instalar las tareas automáticas y activar o desactivar el modo automático |
 | `/ojeador:configurar` | Instalar, actualizar o cambiar de liga |
 
+En Codex no hay comandos con barra: pide lo mismo con tus palabras («dame el parte de hoy»,
+«mira el mercado», «qué once pongo», «conecta Telegram», «activa el modo automático»).
+
+### Modo automático y Telegram con ChatGPT
+
+Las tareas automáticas y el chat del bot de Telegram usan Claude de serie. Para que usen
+ChatGPT:
+
+```
+python3 ~/.ojeador/scripts/configurar.py motor codex
+```
+
+(`motor claude` para volver). Necesitas haber entrado en Codex con tu cuenta (`codex login`);
+gasta del cupo de tu plan de ChatGPT. En este modo ChatGPT **no puede ejecutar nada ni
+conectarse a internet**: El Ojeador saca antes los datos, ChatGPT solo los lee (dentro de tu
+carpeta personal, únicamente `~/.ojeador` y sin los ficheros con claves) y devuelve su plan,
+que pasa por los mismos límites y aprobaciones que el de Claude.
+
 ## Sesión de Claude y límite de uso
 
-Las tareas automáticas usan `claude -p` con tu cuenta. Para que no dependan de la sesión
+Con Claude, las tareas automáticas usan `claude -p` con tu cuenta. Para que no dependan de la sesión
 normal de Claude Code, que puede caducar en un Mac que no usas a diario, puedes darles un
 token propio de larga duración (unos 12 meses):
 
@@ -89,8 +126,8 @@ cupo. Si otra pasada ya decidió o el reintento llega tarde, no lo repite.
 ## Dónde están tus datos
 
 Todo se queda en tu Mac: el código y los datos en `~/.ojeador`, y las credenciales en
-el Llavero. El Ojeador no tiene servidores ni recoge datos. Claude (Anthropic) procesa lo
-que le preguntas, y Telegram los avisos si lo activas. Más detalle en
+el Llavero. El Ojeador no tiene servidores ni recoge datos. Claude (Anthropic) o ChatGPT
+(OpenAI), el que uses, procesa lo que le preguntas, y Telegram los avisos si lo activas. Más detalle en
 [SECURITY.md](SECURITY.md).
 
 ## Chat de la liga (opcional)
@@ -105,6 +142,8 @@ El Ojeador no distribuye. Si quieres usarlo, ponla tú en `~/.ojeador/config.jso
   configuración, tus datos y tus lecciones).
 - **Desinstalar:** `~/.ojeador/scripts/automatico.sh quitar`, `/plugin uninstall ojeador`
   y borra `~/.ojeador` y las entradas `ojeador-*` del Llavero.
+- **En Codex:** para actualizar, `git pull` y `./instalar.sh codex`; para quitar la skill y
+  las reglas, `./instalar.sh quitar` (y lo mismo de arriba para tus datos).
 
 ## Licencia
 

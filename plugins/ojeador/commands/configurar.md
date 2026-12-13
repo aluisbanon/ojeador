@@ -28,6 +28,7 @@ Usa la skill `ojeador`. Configura El Ojeador paso a paso, en este orden y sin sa
 Al terminar, explícale en 3-4 líneas cómo se usa: preguntar en lenguaje normal («¿a quién ficho?»,
 «¿qué once pongo?»), `/ojeador:hoy` para el parte del día, y que **está en modo prudente**: propone,
 pero no toca su cuenta sin su OK. Telegram (`/ojeador:telegram`) y las tareas automáticas
-(`/ojeador:automatico`) son opcionales.
+(`/ojeador:automatico`) son opcionales. Si usa ChatGPT en vez de Claude, díselo también: el modo automático y
+el chat de Telegram pueden ir con ChatGPT (`configurar.py motor codex`).
 
 Contexto que ha dado la persona: $ARGUMENTS

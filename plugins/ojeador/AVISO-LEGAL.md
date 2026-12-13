@@ -19,8 +19,8 @@ ningún beneficio económico por él.
 ## 2. Proyecto no oficial: sin relación con Biwenger ni con LaLiga
 
 El Ojeador **no es un producto oficial** y **no tiene ninguna relación, acuerdo, patrocinio
-ni aprobación** de Biwenger ni de su titular, de Diario AS, de LaLiga, de ningún club ni de
-Anthropic.
+ni aprobación** de Biwenger ni de su titular, de Diario AS, de LaLiga, de ningún club, de
+Anthropic ni de OpenAI.
 
 «Biwenger», «LaLiga» y el resto de marcas, nombres y logotipos citados pertenecen a sus
 respectivos titulares. Se mencionan únicamente para indicar con qué servicio es compatible
@@ -66,7 +66,7 @@ En concreto, no se garantiza que:
 
 - funcione en todo momento, ni que siga funcionando si Biwenger cambia su web;
 - sus análisis, estimaciones o recomendaciones sean correctos. Parte del análisis lo hace un
-  modelo de inteligencia artificial (Claude), que **puede equivocarse**;
+  modelo de inteligencia artificial (Claude o ChatGPT, el que elijas), que **puede equivocarse**;
 - sus decisiones te hagan ganar puntos, valor de equipo ni la liga.
 
 ## 6. Limitación de responsabilidad
@@ -92,8 +92,8 @@ tuya.
 - El Ojeador **funciona en tu ordenador**. Tus credenciales se guardan en el Llavero de tu
   Mac y tus datos en tu carpeta `~/.ojeador`. **Los autores de El Ojeador no reciben ningún
   dato tuyo**: no hay servidores propios, ni analítica, ni telemetría.
-- Para analizar, El Ojeador usa **Claude Code** (de Anthropic) con tu propia cuenta, y si lo
-  activas, **Telegram** para avisarte. Esos servicios reciben la información necesaria para
+- Para analizar, El Ojeador usa **Claude Code** (de Anthropic) o **Codex** (ChatGPT, de OpenAI),
+  el que elijas, con tu propia cuenta, y si lo activas, **Telegram** para avisarte. Esos servicios reciben la información necesaria para
   funcionar y se rigen por sus propias condiciones y políticas de privacidad.
 - El Ojeador guarda en tu ordenador datos de tu liga que tu cuenta ya puede ver, también de
   otros participantes (nombres de equipo, plantillas, movimientos de mercado). Úsalos solo

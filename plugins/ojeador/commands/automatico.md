@@ -17,5 +17,9 @@ Usa la skill `ojeador`. Según lo que pida ($ARGUMENTS):
   3. Enséñale los límites de `guardrails` en `~/.ojeador/config.json` (tope por puja, gasto diario,
      acciones por pasada, acciones permitidas) y pregúntale si quiere cambiar alguno.
   4. Solo si confirma de forma explícita, pon `guardrails.dry_run` a `false`.
+- **motor (Claude o ChatGPT):** el modo automático y el chat de Telegram usan Claude Code por
+  defecto. Para usar ChatGPT (Codex): `python3 ~/.ojeador/scripts/configurar.py motor codex` (y
+  `motor claude` para volver). Con Codex, El Ojeador saca antes los datos y ChatGPT solo los lee:
+  sin internet, sin poder escribir y, dentro de su carpeta personal, solo con acceso a `~/.ojeador`.
 - **desactivar:** pon `guardrails.dry_run` a `true`. Freno inmediato: `touch ~/.ojeador/state/PAUSE`
   o `pausa` por Telegram.

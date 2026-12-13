@@ -281,6 +281,13 @@ def _proximo_pase(ahora: dt.datetime) -> str | None:
 def _fallo_ultimo_claude(desde_ts) -> tuple[dt.datetime, str] | None:
     """Cuándo y por qué falló la última llamada del pase diario, si es posterior a la última
     decisión buena."""
+    motivo_codex = STATE / "motor-motivo.txt"  # lo deja motor.py si ChatGPT (Codex) falla
+    if motivo_codex.exists():
+        mtime = motivo_codex.stat().st_mtime
+        if not isinstance(desde_ts, (int, float)) or mtime > desde_ts:
+            texto = motivo_codex.read_text(encoding="utf-8").strip()
+            if texto:
+                return dt.datetime.fromtimestamp(mtime), texto
     logs = sorted(LOGS.glob("claude-????-??-??.json"))
     if not logs:
         return None

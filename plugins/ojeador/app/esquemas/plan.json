@@ -1,0 +1,130 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "day": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "bid",
+              "cancel_bid",
+              "sell",
+              "unsell",
+              "respond_offer",
+              "lineup",
+              "board_post",
+              "chat_post"
+            ]
+          },
+          "player": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seller": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "offer_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "accept": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "formation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "players": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            }
+          },
+          "captain": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to_user": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "player",
+          "amount",
+          "seller",
+          "offer_id",
+          "accept",
+          "formation",
+          "players",
+          "captain",
+          "content",
+          "title",
+          "to_user",
+          "reason"
+        ]
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "day",
+    "summary",
+    "actions",
+    "notes"
+  ]
+}

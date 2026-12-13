@@ -18,7 +18,10 @@
     "version": null
   },
   "agent": {
-    "claude_bin": ""
+    "motor": "claude",
+    "_motor": "claude (Claude Code) o codex (ChatGPT): el modelo del modo automático y del chat de Telegram. Cámbialo con configurar.py motor.",
+    "claude_bin": "",
+    "codex_bin": ""
   },
   "snapshot": {
     "_comment": "subcomando del cliente -> fichero dentro de data/YYYY-MM-DD/",
