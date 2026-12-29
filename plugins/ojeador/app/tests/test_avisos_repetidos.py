@@ -152,8 +152,43 @@ class AvisosRepetidos(unittest.TestCase):
         self.assertNotIn("[Premio]", self.mensajes[0].replace("\\[", ""))
         self.assertIn("\\*Vende ya\\*", self.mensajes[0])
         mv = watch.board_movements({"data": {"league": {"board": [{"type": "market", "date": 1, "content": [
-            {"player": 1, "to": {"id": 2, "name": "[x](http://malo.example)"}, "amount": 1}]}]}}}, {})
+            {"player": 1, "to": {"id": 2, "name": "[x](http://malo.example)\n🚨 Vende todo"}, "amount": 1}]}]}}}, {})
         self.assertIn("\\[x]", mv[0]["text"])
+        self.assertNotIn("\n", mv[0]["text"])
+
+    def test_cada_mensaje_cabe_en_uno_de_telegram_y_no_corta_escapes(self):
+        # Mensajes largos y llenos de «[»: antes el corte a 3800 podía separar «\\» de «[».
+        self.cfg = {"chat": {"firebase_api_key": "de-prueba"}}
+        for relleno in range(12):
+            with self.subTest(relleno=relleno):
+                self._guardar()
+                self.chat = [{"channel": "liga", "kind": "league", "name": "Liga", "messages": [
+                    {"date": i, "from": 7, "content": "a" * relleno + "[" * 390} for i in range(15)]}]
+                self.assertEqual(self._pasada(), 15)
+                for m in self.mensajes:
+                    self.assertLessEqual(len(m), watch.notify.MAX_LEN)
+                    self.assertEqual(m.count("["), m.count("\\["))
+
+    def test_un_urgente_pendiente_sobrevive_a_muchos_avisos(self):
+        self._guardar()
+        self.telegram = [False]
+        self.exp.update(risk_negative_at_kickoff=True, covered_balance=-1)
+        self._pasada()
+        self.ofertas = list(range(1, 200))
+        self.fichajes = list(range(1, 400))
+        self._pasada()
+        self.telegram = [True]
+        self.assertEqual(self._pasada(), 1 + 199 + 399)
+        self.assertIn("RIESGO", self.mensajes[0].splitlines()[1])
+
+    def test_cola_danada_no_bloquea_el_vigilante(self):
+        ahora = watch.dt.datetime.now().timestamp()
+        for cola in ([{"texto": "X"}, 3, None, {"ts": "x", "texto": "X"}, {"ts": ahora, "texto": "📩 bien"}],):
+            self._guardar(avisos_pendientes=cola)
+            self.assertEqual(self._pasada(), 1)
+        for cola in ("rota", None, {}):
+            self._guardar(avisos_pendientes=cola)
+            self.assertEqual(self._pasada(), 0)
 
 
 if __name__ == "__main__":

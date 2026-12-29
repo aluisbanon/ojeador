@@ -108,12 +108,32 @@ def marcar_visto(vistos: dict, clave) -> bool:
     return nueva
 
 
+def texto_ajeno(texto, maximo: int) -> str:
+    """Nombre o mensaje escrito por otra persona: una sola línea, corto y sin formato.
+
+    Sin esto podrían colar enlaces camuflados o una línea que imite un aviso del bot. Va siempre
+    fuera de negritas: dentro de ellas Telegram no admite escapes.
+    """
+    return escape_md(" ".join(str(texto or "").split())[:maximo])
+
+
+def pendientes_vigentes(state: dict, ahora_ts: float) -> list[dict]:
+    """Avisos sin entregar que siguen valiendo; ignora entradas dañadas y las de más de un día."""
+    cola = state.get("avisos_pendientes")
+    return [a for a in (cola if isinstance(cola, list) else [])
+            if isinstance(a, dict) and isinstance(a.get("texto"), str)
+            and isinstance(a.get("ts"), (int, float)) and 0 <= ahora_ts - a["ts"] < AVISO_CADUCA_H * 3600]
+
+
 def enviar_cola(state: dict, extra: list[str], cfg: dict) -> tuple[int, int]:
     """Envía `avisos_pendientes` (y `extra`, que no se guarda); devuelve (enviados, sin enviar).
 
     Cada aviso sale de la cola guardada solo cuando Telegram confirma su mensaje: antes se daba
     por avisado sin mirar el resultado, y una caída de red o pasar de 20 avisos los perdía.
+    Cada lote cabe en un solo mensaje de Telegram: si notify.send tuviera que partirlo, un fallo a
+    medias repetiría lo entregado y el corte podría separar un escape de su carácter.
     """
+    cabecera = "*Biwenger · aviso*"
     ahora = dt.datetime.now()
     cola = [(a, a["texto"] if ahora.timestamp() - a["ts"] < 1800 else
              f"{a['texto']} (aviso de {_cuando(dt.datetime.fromtimestamp(a['ts']), ahora)})")
@@ -122,10 +142,15 @@ def enviar_cola(state: dict, extra: list[str], cfg: dict) -> tuple[int, int]:
     cola.sort(key=lambda par: not par[1].startswith(URGENTES))
     enviados = 0
     while enviados < len(cola):
-        lote = cola[enviados:enviados + AVISOS_POR_MENSAJE]
-        if not notify.send("*Biwenger · aviso*\n" + "\n".join(texto for _, texto in lote), cfg):
+        mensaje, n = cabecera, 0
+        for _, texto in cola[enviados:enviados + AVISOS_POR_MENSAJE]:
+            if n and len(mensaje) + 1 + len(texto) > notify.MAX_LEN:
+                break
+            mensaje += "\n" + texto
+            n += 1
+        if not notify.send(mensaje, cfg):
             break
-        enviados += len(lote)
+        enviados += n
         state["avisos_pendientes"] = [a for a, _ in cola[enviados:] if a is not None]
         save_state(state)
     return enviados, len(cola) - enviados
@@ -145,7 +170,7 @@ def board_movements(home: dict, players_idx: dict) -> list[dict]:
                     continue
                 key = f"market|{date}|{c.get('player')}|{to.get('id')}"
                 nombre = player_label(players_idx, c.get("player"))
-                out.append({"key": key, "text": f"🔁 {escape_md(to.get('name'))} fichó a {nombre} "
+                out.append({"key": key, "text": f"🔁 {texto_ajeno(to.get('name'), 60)} fichó a {nombre} "
                                                  f"por {eur(c.get('amount'))}"})
         elif itype == "transfer":
             for c in item.get("content", []):
@@ -154,8 +179,8 @@ def board_movements(home: dict, players_idx: dict) -> list[dict]:
                     continue
                 key = f"transfer|{date}|{c.get('player')}|{frm.get('id')}"
                 nombre = player_label(players_idx, c.get("player"))
-                counterpart = f" a {escape_md(to.get('name'))}" if to else " (venta al mercado)"
-                out.append({"key": key, "text": f"🔁 {escape_md(frm.get('name'))} vendió a {nombre}"
+                counterpart = f" a {texto_ajeno(to.get('name'), 60)}" if to else " (venta al mercado)"
+                out.append({"key": key, "text": f"🔁 {texto_ajeno(frm.get('name'), 60)} vendió a {nombre}"
                                                  f"{counterpart} por {eur(c.get('amount'))}"})
     return out
 
@@ -440,10 +465,8 @@ def main() -> int:
         managers = load_managers_index(cfg)
         for hilo, m in nuevos_chat:
             autor = managers.get(str(m.get("from"))) or hilo.get("name") or f"manager #{m.get('from')}"
-            # Escrito por otros: sin escapar, podrían colar enlaces camuflados o imitar un aviso
-            # del bot. El autor va sin negrita porque dentro de ella Telegram no admite escapes.
-            autor = escape_md(autor)
-            texto = escape_md(" ".join(str(m.get("content") or "")[:400].split()))
+            autor = texto_ajeno(autor, 60)
+            texto = texto_ajeno(m.get("content"), 400)
             if hilo.get("kind") == "private":
                 alerts.append(f"💬 {autor} te escribe por privado: «{texto}»")
             else:
@@ -522,16 +545,15 @@ def main() -> int:
     elif hours_left is None or hours_left > LINEUP_WARNING_HOURS:
         state["lineup_alerted_for"] = None
 
-    # Guardados antes de enviar y fuera al confirmarse el envío (enviar_cola). Los que llevan
-    # más de AVISO_CADUCA_H sin poder salir ya no sirven.
+    # Guardados antes de enviar y fuera al confirmarse el envío (enviar_cola). Sin tope de
+    # cantidad, que podría tirar un urgente: los limita AVISO_CADUCA_H.
     nuevos = [] if bootstrapping else alerts + [a for a in (streak_alert, lineup_alert) if a]
     ts = dt.datetime.now().timestamp()
-    pendientes = [a for a in state.get("avisos_pendientes", []) if ts - a["ts"] < AVISO_CADUCA_H * 3600]
-    pendientes += [{"ts": ts, "texto": a} for a in nuevos]
+    pendientes = pendientes_vigentes(state, ts) + [{"ts": ts, "texto": a} for a in nuevos]
 
     state.update({
         "bootstrapped": True,
-        "avisos_pendientes": pendientes[-300:],
+        "avisos_pendientes": pendientes,
         "offers_seen": list(seen_offers)[-200:],
         "board_seen": list(seen_board)[-500:],
         "chat_seen": list(chat_seen)[-500:],
