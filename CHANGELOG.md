@@ -1,5 +1,20 @@
 # Cambios
 
+## 1.0.1 · 2026-12-29
+
+Arreglos del vigilante horario (`watch.py`), que conviene instalar si usas el modo automático:
+
+- Una oferta que seguía viva se podía avisar como nueva cada hora: al llenarse la lista de «ya
+  avisado» (200 ofertas) se borraban algunas al azar. Ahora cae lo que lleva más tiempo sin
+  aparecer. Lo mismo para los movimientos del tablón, el chat y las ventas a punto de expirar.
+- Si Telegram falla, los avisos se guardan y se reintentan en la siguiente pasada durante 24 h;
+  antes se perdían.
+- Con más de 20 avisos a la vez llegan todos, en varios mensajes y lo urgente primero; antes se
+  perdía el resto, incluido el riesgo de empezar la jornada en negativo.
+- Si renuevas la venta de un jugador, vuelve a avisar cuando esté a punto de expirar.
+- Seguridad: los nombres de los mánager y los mensajes del chat se muestran tal cual, sin
+  formato, para que nadie pueda colar un enlace camuflado o imitar un aviso del bot.
+
 ## 1.0.0 · 2026-12-13
 
 Primera versión pública.

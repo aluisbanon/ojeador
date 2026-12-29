@@ -1,6 +1,6 @@
 {
   "name": "ojeador",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "El Ojeador: asistente no oficial para tu liga de Biwenger. Analiza mercado, rivales y alineación con datos, propone pujas y ventas y, solo si tú lo activas, las ejecuta. Bot de Telegram opcional. Sin relación con Biwenger ni LaLiga.",
   "author": {
     "name": "aluisbanon",

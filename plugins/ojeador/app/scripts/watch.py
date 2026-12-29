@@ -33,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import exposure  # noqa: E402
 import notify  # noqa: E402
-from common import (LOGS, ROOT, STATE, eur, load_config, load_managers_index,  # noqa: E402
+from common import (LOGS, ROOT, STATE, escape_md, eur, load_config, load_managers_index,  # noqa: E402
                     load_players_index, log, modo_prudente, motivo_claude, player_label,
                     run_client)
 
@@ -46,6 +46,10 @@ UMBRAL_LATIDO_H = 26.0   # un dia + 2h de margen: no chilla por un retraso
 # El latido viejo se avisa una vez y luego cada REPETIR_LATIDO_H, no en cada pasada horaria:
 # el 2026-12-09/10 llegó el mismo aviso cada hora toda la noche (30h, 31h, 32h...).
 REPETIR_LATIDO_H = 12.0
+AVISOS_POR_MENSAJE = 20
+AVISO_CADUCA_H = 24.0  # sin Telegram configurado se acumularían y llegarían todos de golpe
+# Se envían primero: son los que tienen hora límite.
+URGENTES = ("🚨", "⏳", "🧩")
 PLIST_DIARIO = ROOT / "launchd" / "com.ojeador.daily.plist.tpl"
 
 
@@ -89,6 +93,44 @@ def save_state(state: dict) -> None:
     WATCH_STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def marcar_visto(vistos: dict, clave) -> bool:
+    """Anota `clave` como la más reciente de `vistos`; True si no se había visto nunca.
+
+    `vistos` es un dict usado como conjunto CON orden, para que al recortar con `[-N:]`
+    caiga siempre lo que lleva más tiempo sin aparecer. Con un `set` el orden es arbitrario:
+    al pasar de 200 ofertas se olvidaba en cada pasada alguna oferta viva y se reenviaba
+    como nueva cada hora. Lo ya visto que sigue apareciendo también pasa al final: así nunca
+    se olvida algo que Biwenger todavía devuelve.
+    """
+    nueva = clave not in vistos
+    vistos.pop(clave, None)
+    vistos[clave] = None
+    return nueva
+
+
+def enviar_cola(state: dict, extra: list[str], cfg: dict) -> tuple[int, int]:
+    """Envía `avisos_pendientes` (y `extra`, que no se guarda); devuelve (enviados, sin enviar).
+
+    Cada aviso sale de la cola guardada solo cuando Telegram confirma su mensaje: antes se daba
+    por avisado sin mirar el resultado, y una caída de red o pasar de 20 avisos los perdía.
+    """
+    ahora = dt.datetime.now()
+    cola = [(a, a["texto"] if ahora.timestamp() - a["ts"] < 1800 else
+             f"{a['texto']} (aviso de {_cuando(dt.datetime.fromtimestamp(a['ts']), ahora)})")
+            for a in state.get("avisos_pendientes", [])]
+    cola += [(None, texto) for texto in extra]
+    cola.sort(key=lambda par: not par[1].startswith(URGENTES))
+    enviados = 0
+    while enviados < len(cola):
+        lote = cola[enviados:enviados + AVISOS_POR_MENSAJE]
+        if not notify.send("*Biwenger · aviso*\n" + "\n".join(texto for _, texto in lote), cfg):
+            break
+        enviados += len(lote)
+        state["avisos_pendientes"] = [a for a, _ in cola[enviados:] if a is not None]
+        save_state(state)
+    return enviados, len(cola) - enviados
+
+
 def board_movements(home: dict, players_idx: dict) -> list[dict]:
     """Aplana el tablon en movimientos individuales: compra libre o traspaso."""
     board = _d(home, "data", "league", "board", default=[]) or []
@@ -103,7 +145,7 @@ def board_movements(home: dict, players_idx: dict) -> list[dict]:
                     continue
                 key = f"market|{date}|{c.get('player')}|{to.get('id')}"
                 nombre = player_label(players_idx, c.get("player"))
-                out.append({"key": key, "text": f"🔁 {to.get('name')} fichó a {nombre} "
+                out.append({"key": key, "text": f"🔁 {escape_md(to.get('name'))} fichó a {nombre} "
                                                  f"por {eur(c.get('amount'))}"})
         elif itype == "transfer":
             for c in item.get("content", []):
@@ -112,8 +154,8 @@ def board_movements(home: dict, players_idx: dict) -> list[dict]:
                     continue
                 key = f"transfer|{date}|{c.get('player')}|{frm.get('id')}"
                 nombre = player_label(players_idx, c.get("player"))
-                counterpart = f" a {to.get('name')}" if to else " (venta al mercado)"
-                out.append({"key": key, "text": f"🔁 {frm.get('name')} vendió a {nombre}"
+                counterpart = f" a {escape_md(to.get('name'))}" if to else " (venta al mercado)"
+                out.append({"key": key, "text": f"🔁 {escape_md(frm.get('name'))} vendió a {nombre}"
                                                  f"{counterpart} por {eur(c.get('amount'))}"})
     return out
 
@@ -343,14 +385,13 @@ def main() -> int:
     alerts: list[str] = []
 
     # A) ofertas nuevas recibidas sobre jugadores mios en venta
-    seen_offers = set(state.get("offers_seen", []))
+    seen_offers = dict.fromkeys(state.get("offers_seen", []))
     for off in _d(team, "data", "offers", default=[]) or []:
         if off.get("status") != "waiting" or off.get("to") is None:
             continue
         oid = off.get("id")
-        if oid is None or oid in seen_offers:
+        if oid is None or not marcar_visto(seen_offers, oid):
             continue
-        seen_offers.add(oid)
         if not bootstrapping:
             nombres = ", ".join(player_label(players_idx, pid)
                                 for pid in (off.get("requestedPlayers") or []))
@@ -365,19 +406,17 @@ def main() -> int:
                       f"— peor caso {eur(exp['covered_balance'])}, quedan {exp['hours_to_deadline']}h")
 
     # C) movimientos de cualquier manager en el tablon, sin umbral de importe
-    seen_board = set(state.get("board_seen", []))
+    seen_board = dict.fromkeys(state.get("board_seen", []))
     for mv in board_movements(home, players_idx):
-        if mv["key"] in seen_board:
+        if not marcar_visto(seen_board, mv["key"]):
             continue
-        seen_board.add(mv["key"])
         if not bootstrapping:
             alerts.append(mv["text"])
 
     # C2) libres con el suelo desfasado de su valor real -- L14 / market_analysis.md
     for op in oportunidades_suelo_desfasado(market, players_idx):
-        if op["key"] in seen_board:
+        if not marcar_visto(seen_board, op["key"]):
             continue
-        seen_board.add(op["key"])
         if not bootstrapping:
             alerts.append(op["text"])
 
@@ -385,7 +424,7 @@ def main() -> int:
     # El chat va por Firebase, no por /home: sin esto, una respuesta de un manager a un
     # `chat_post` solo se veía abriendo la app. La primera vez (sin `chat_seen`) solo
     # fija la base, sin avisar de lo antiguo.
-    chat_seen = set(state.get("chat_seen", []))
+    chat_seen = dict.fromkeys(state.get("chat_seen", []))
     chat_base = "chat_seen" not in state
     chat_activo = bool((cfg.get("chat") or {}).get("firebase_api_key"))
     inbox = fetch(cfg, "chat-inbox") if chat_activo else []
@@ -393,32 +432,38 @@ def main() -> int:
     for hilo in inbox if isinstance(inbox, list) else []:
         for m in hilo.get("messages") or []:
             key = f"{hilo.get('channel')}:{m.get('date')}:{m.get('from')}"
-            if key in chat_seen:
+            if not marcar_visto(chat_seen, key):
                 continue
-            chat_seen.add(key)
             if not m.get("mine") and not chat_base and not bootstrapping:
                 nuevos_chat.append((hilo, m))
     if nuevos_chat:
         managers = load_managers_index(cfg)
         for hilo, m in nuevos_chat:
             autor = managers.get(str(m.get("from"))) or hilo.get("name") or f"manager #{m.get('from')}"
-            texto = str(m.get("content") or "")[:400]
+            # Escrito por otros: sin escapar, podrían colar enlaces camuflados o imitar un aviso
+            # del bot. El autor va sin negrita porque dentro de ella Telegram no admite escapes.
+            autor = escape_md(autor)
+            texto = escape_md(" ".join(str(m.get("content") or "")[:400].split()))
             if hilo.get("kind") == "private":
-                alerts.append(f"💬 *{autor}* te escribe por privado: «{texto}»")
+                alerts.append(f"💬 {autor} te escribe por privado: «{texto}»")
             else:
-                alerts.append(f"💬 Chat de la liga · *{autor}*: «{texto}»")
+                alerts.append(f"💬 Chat de la liga · {autor}: «{texto}»")
 
     # D) ventas propias a punto de expirar sin resolver
-    warned_sales = set(state.get("sales_warned", []))
+    warned_sales = dict.fromkeys(state.get("sales_warned", []))
     now_ts = int(dt.datetime.now().timestamp())
     for sale in exp.get("sales_detail", []):
         pid = sale.get("player")
         until = sale.get("until")
-        if pid in warned_sales or not isinstance(until, int):
+        if not isinstance(until, int):
+            continue
+        venta = f"{pid}|{until}"  # no solo el jugador: si se renueva la venta, vuelve a avisar
+        if venta in warned_sales:
+            marcar_visto(warned_sales, venta)  # sigue en venta: que no caiga en el recorte
             continue
         hours_left = (until - now_ts) / 3600
         if 0 < hours_left <= EXPIRING_SOON_HOURS:
-            warned_sales.add(pid)
+            marcar_visto(warned_sales, venta)
             if not bootstrapping:
                 nombre = player_label(players_idx, pid)
                 alerts.append(f"⏳ La venta de {nombre} expira en {hours_left:.1f}h sin resolver")
@@ -477,8 +522,16 @@ def main() -> int:
     elif hours_left is None or hours_left > LINEUP_WARNING_HOURS:
         state["lineup_alerted_for"] = None
 
+    # Guardados antes de enviar y fuera al confirmarse el envío (enviar_cola). Los que llevan
+    # más de AVISO_CADUCA_H sin poder salir ya no sirven.
+    nuevos = [] if bootstrapping else alerts + [a for a in (streak_alert, lineup_alert) if a]
+    ts = dt.datetime.now().timestamp()
+    pendientes = [a for a in state.get("avisos_pendientes", []) if ts - a["ts"] < AVISO_CADUCA_H * 3600]
+    pendientes += [{"ts": ts, "texto": a} for a in nuevos]
+
     state.update({
         "bootstrapped": True,
+        "avisos_pendientes": pendientes[-300:],
         "offers_seen": list(seen_offers)[-200:],
         "board_seen": list(seen_board)[-500:],
         "chat_seen": list(chat_seen)[-500:],
@@ -504,23 +557,18 @@ def main() -> int:
         if state.pop("latido_avisado_ts", None) is not None:  # al día: el próximo fallo se avisa ya
             save_state(state)
     elif toca_avisar_latido(state, dt.datetime.now().timestamp()):
-        alerts.append(latido)
+        state["avisos_pendientes"].append({"ts": ts, "texto": latido})
         save_state(state)
-    verify_stale = aviso_verify_stale()
-    if verify_stale:
-        alerts.append(verify_stale)
-    if streak_alert:
-        alerts.append(streak_alert)
-    if lineup_alert:
-        alerts.append(lineup_alert)
+    verify_stale = aviso_verify_stale()  # se recalcula en cada pasada: no hace falta guardarlo
+    extra = [verify_stale] if verify_stale else []
 
-    if not alerts:
+    if not state["avisos_pendientes"] and not extra:
         log("watch: sin novedades")
         return 0
 
-    text = "*Biwenger · aviso*\n" + "\n".join(alerts[:20])
-    ok = notify.send(text, cfg)
-    log(f"watch: {len(alerts)} aviso(s) enviados" + ("" if ok else " (fallo Telegram)"))
+    enviados, sin_enviar = enviar_cola(state, extra, cfg)
+    log(f"watch: {enviados} aviso(s) enviados"
+        + (f" (fallo Telegram: {sin_enviar} sin enviar, se reintentan en la próxima pasada)" if sin_enviar else ""))
     return 0
 
 
